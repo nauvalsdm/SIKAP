@@ -1,0 +1,555 @@
+{
+  "entities": {
+    "SystemBootstrap": {
+      "title": "SystemBootstrap",
+      "description": "Dokumen kunci satu kali untuk menetapkan Admin awal sistem.",
+      "type": "object",
+      "properties": {
+        "adminUid": {
+          "type": "string",
+          "description": "UID Admin awal.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "initializedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu inisialisasi Admin."
+        }
+      },
+      "required": ["adminUid", "initializedAt"]
+    },
+    "UsernameDirectory": {
+      "title": "UsernameDirectory",
+      "description": "Pemetaan alias login username ke identitas autentikasi aktif atau status terhapus oleh Admin (tanpa PII).",
+      "type": "object",
+      "properties": {
+        "authAlias": {
+          "type": "string",
+          "description": "Alias autentikasi internal aktif (kosong jika status deleted).",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "description": "Status username di direktori login.",
+          "enum": ["active", "deleted"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan status username."
+        }
+      },
+      "required": ["authAlias", "status", "updatedAt"]
+    },
+    "RevokedUid": {
+      "title": "RevokedUid",
+      "description": "Daftar UID autentikasi yang telah dihapus atau diganti oleh Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID autentikasi yang dicabut.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "revokedBy": {
+          "type": "string",
+          "description": "UID Admin yang mencabut akun.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "revokedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pencabutan akun."
+        }
+      },
+      "required": ["uid", "revokedBy", "revokedAt"]
+    },
+    "EmployeeProfile": {
+      "title": "EmployeeProfile",
+      "description": "Profil pegawai Kanwil DJPb Provinsi Riau.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID pegawai.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama lengkap pegawai.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "Identitas akun (email atau username@sikap.djpbriau.internal).",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit kerja pegawai di Kanwil DJPb Provinsi Riau.",
+          "enum": [
+            "Kepala Kanwil",
+            "Bagian Umum",
+            "Bidang PPA I",
+            "Bidang PPA II",
+            "Bidang PAPK",
+            "Bidang SKKI",
+            "Jabatan Fungsional"
+          ]
+        },
+        "nip": {
+          "type": "string",
+          "description": "Nomor Induk Pegawai (opsional).",
+          "minLength": 0,
+          "maxLength": 30,
+          "pattern": "^[0-9\\s\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pendaftaran profil."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan profil terakhir."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "unit",
+        "nip",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuthorizedReviewer": {
+      "title": "AuthorizedReviewer",
+      "description": "Daftar pemegang kewenangan: Admin & Kepala Kanwil (akses penuh), serta Bidang/Bagian (akses sesuai pilihan pegawai).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID pejabat/petugas.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Identitas akun pejabat/petugas.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama pejabat/petugas.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "Peran kewenangan.",
+          "enum": [
+            "admin",
+            "kepala_kanwil",
+            "bidang_skki",
+            "bagian_umum",
+            "bidang_ppa_1",
+            "bidang_ppa_2",
+            "bidang_papk"
+          ]
+        },
+        "unitLabel": {
+          "type": "string",
+          "description": "Label unit/peran terotorisasi.",
+          "minLength": 3,
+          "maxLength": 80
+        },
+        "inviteId": {
+          "type": "string",
+          "description": "ID pra-otorisasi jika diaktivasi dari undangan.",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "assignedBy": {
+          "type": "string",
+          "description": "UID admin/pimpinan yang menetapkan kewenangan.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu penetapan kewenangan."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "unitLabel",
+        "inviteId",
+        "assignedBy",
+        "assignedAt"
+      ]
+    },
+    "ReviewerInvite": {
+      "title": "ReviewerInvite",
+      "description": "Pra-otorisasi username/email untuk semua peran kewenangan.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Identitas akun huruf kecil.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama penerima kewenangan.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "description": "Peran kewenangan yang diberikan.",
+          "enum": [
+            "admin",
+            "kepala_kanwil",
+            "bidang_skki",
+            "bagian_umum",
+            "bidang_ppa_1",
+            "bidang_ppa_2",
+            "bidang_papk",
+            "pegawai"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit kerja pegawai/pejabat di Kanwil DJPb Riau.",
+          "enum": [
+            "Kepala Kanwil",
+            "Bagian Umum",
+            "Bidang PPA I",
+            "Bidang PPA II",
+            "Bidang PAPK",
+            "Bidang SKKI",
+            "Jabatan Fungsional"
+          ]
+        },
+        "nip": {
+          "type": "string",
+          "description": "NIP pegawai/pejabat (opsional).",
+          "minLength": 0,
+          "maxLength": 30,
+          "pattern": "^[0-9\\s\\-]*$"
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID admin pembuat pra-otorisasi.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan pra-otorisasi."
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "role",
+        "unit",
+        "nip",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Keluhan, saran, atau masukan pegawai. Dapat dibaca oleh Kepala Kanwil & Admin, serta Bidang/Bagian sesuai pilihan pegawai.",
+      "type": "object",
+      "properties": {
+        "ticketCode": {
+          "type": "string",
+          "description": "Kode tiket pelacakan laporan.",
+          "minLength": 10,
+          "maxLength": 24,
+          "pattern": "^DJPB-[0-9]{4}-[A-Z0-9]{4,8}$"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID pegawai pengirim laporan.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isAnonymous": {
+          "type": "boolean",
+          "description": "Menandai apakah identitas pelapor disamarkan."
+        },
+        "senderDisplayName": {
+          "type": "string",
+          "description": "Nama tampilan pengirim (atau 'Pegawai Anonim').",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "senderUnit": {
+          "type": "string",
+          "description": "Unit kerja pengirim (atau 'Dirahasiakan').",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "type": {
+          "type": "string",
+          "description": "Jenis penyampaian.",
+          "enum": ["keluhan", "saran", "masukan"]
+        },
+        "category": {
+          "type": "string",
+          "description": "Kategori substansi aspirasi.",
+          "enum": [
+            "Sarana & Prasarana",
+            "Layanan Kepegawaian",
+            "Tata Kelola & Kepatuhan",
+            "Sistem Kerja & TI",
+            "Kesejahteraan & Lingkungan Kerja",
+            "Lainnya"
+          ]
+        },
+        "targetLeadership": {
+          "type": "string",
+          "description": "Tujuan unit Bidang/Bagian atau Kepala Kanwil yang dipilih pegawai.",
+          "enum": [
+            "Kepala Kanwil",
+            "Bidang SKKI",
+            "Bagian Umum",
+            "Bidang PPA I",
+            "Bidang PPA II",
+            "Bidang PAPK"
+          ]
+        },
+        "priority": {
+          "type": "string",
+          "description": "Tingkat urgensi penyampaian.",
+          "enum": ["Normal", "Penting", "Mendesak"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Ringkasan judul keluhan, saran, atau masukan.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "description": "Uraian lengkap keluhan, saran, atau masukan.",
+          "minLength": 15,
+          "maxLength": 4000
+        },
+        "status": {
+          "type": "string",
+          "description": "Status tindak lanjut.",
+          "enum": [
+            "Menunggu Telaah",
+            "Dalam Proses",
+            "Ditindaklanjuti",
+            "Selesai"
+          ]
+        },
+        "handledByRole": {
+          "type": "string",
+          "description": "Unit pimpinan/bidang/bagian yang menangani.",
+          "enum": [
+            "Belum Ditentukan",
+            "Kepala Kanwil",
+            "Administrator",
+            "Bidang SKKI",
+            "Bagian Umum",
+            "Bidang PPA I",
+            "Bidang PPA II",
+            "Bidang PAPK"
+          ]
+        },
+        "handledByName": {
+          "type": "string",
+          "description": "Nama pejabat penelaah terakhir.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "hasOfficialResponse": {
+          "type": "boolean",
+          "description": "Apakah pimpinan telah memberikan tanggapan resmi."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu penyampaian."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir."
+        }
+      },
+      "required": [
+        "ticketCode",
+        "authorId",
+        "isAnonymous",
+        "senderDisplayName",
+        "senderUnit",
+        "type",
+        "category",
+        "targetLeadership",
+        "priority",
+        "title",
+        "description",
+        "status",
+        "handledByRole",
+        "handledByName",
+        "hasOfficialResponse",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubmissionResponse": {
+      "title": "SubmissionResponse",
+      "description": "Tanggapan resmi pimpinan/bidang atau catatan koordinasi internal.",
+      "type": "object",
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "description": "ID dokumen induk pada koleksi submissions.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID pengirim tanggapan.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Nama pengirim tanggapan.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "senderRoleLabel": {
+          "type": "string",
+          "description": "Peran unit pengirim tanggapan.",
+          "enum": [
+            "Kepala Kanwil",
+            "Administrator",
+            "Bidang SKKI",
+            "Bagian Umum",
+            "Bidang PPA I",
+            "Bidang PPA II",
+            "Bidang PAPK",
+            "Pegawai Pelapor"
+          ]
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Visibilitas pesan: 'author' terlihat oleh pelapor & penelaah, 'internal' hanya untuk penelaah.",
+          "enum": ["author", "internal"]
+        },
+        "message": {
+          "type": "string",
+          "description": "Isi tanggapan atau catatan tindak lanjut.",
+          "minLength": 2,
+          "maxLength": 3000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu tanggapan dibuat."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu tanggapan terakhir diubah (opsional)."
+        }
+      },
+      "required": [
+        "submissionId",
+        "authorId",
+        "senderName",
+        "senderRoleLabel",
+        "visibility",
+        "message",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/system_config/{docId}": {
+      "schema": {
+        "$ref": "#/entities/SystemBootstrap"
+      },
+      "description": "Dokumen kunci bootstrap Admin awal."
+    },
+    "/username_directory/{usernameKey}": {
+      "schema": {
+        "$ref": "#/entities/UsernameDirectory"
+      },
+      "description": "Pemetaan username aktif/terhapus agar Admin dapat menghapus & membebaskan username apa pun."
+    },
+    "/revoked_uids/{uid}": {
+      "schema": {
+        "$ref": "#/entities/RevokedUid"
+      },
+      "description": "Daftar UID yang dinonaktifkan oleh Admin."
+    },
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/EmployeeProfile"
+      },
+      "description": "Profil pegawai Kanwil DJPb Riau."
+    },
+    "/authorized_reviewers/{reviewerUid}": {
+      "schema": {
+        "$ref": "#/entities/AuthorizedReviewer"
+      },
+      "description": "Sumber kebenaran RBAC untuk Admin, Kepala Kanwil, dan Bidang/Bagian penelaah."
+    },
+    "/reviewer_invites/{inviteId}": {
+      "schema": {
+        "$ref": "#/entities/ReviewerInvite"
+      },
+      "description": "Pra-otorisasi username/email untuk semua peran."
+    },
+    "/submissions/{submissionId}": {
+      "schema": {
+        "$ref": "#/entities/Submission"
+      },
+      "description": "Keluhan/saran/masukan pegawai. Kepala Kanwil & Admin membaca semua; Bidang/Bagian hanya membaca sesuai pilihan pegawai."
+    },
+    "/submissions/{submissionId}/responses/{responseId}": {
+      "schema": {
+        "$ref": "#/entities/SubmissionResponse"
+      },
+      "description": "Subkoleksi tanggapan resmi dan catatan internal."
+    }
+  }
+}

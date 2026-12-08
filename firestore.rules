@@ -1,0 +1,465 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Primitive Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && !exists(/databases/$(database)/documents/revoked_uids/$(request.auth.uid));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email.lower() == 'nauvalsdm82@gmail.com') ||
+        (exists(/databases/$(database)/documents/system_config/bootstrap) &&
+         get(/databases/$(database)/documents/system_config/bootstrap).data.adminUid == request.auth.uid)
+      );
+    }
+
+    function hasReviewerDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/authorized_reviewers/$(request.auth.uid));
+    }
+
+    function reviewerDoc() {
+      return get(/databases/$(database)/documents/authorized_reviewers/$(request.auth.uid)).data;
+    }
+
+    function reviewerRole() {
+      return reviewerDoc().role;
+    }
+
+    function reviewerUnitLabel() {
+      return reviewerDoc().unitLabel;
+    }
+
+    // Admin privilege: manages users and kewenangan
+    function isAdmin() {
+      return isBootstrappedAdmin() || (hasReviewerDoc() && reviewerRole() in ['admin', 'kepala_kanwil']);
+    }
+
+    // Full Complaint Read Privilege: ONLY Kepala Kanwil and Admin can read ALL complaints
+    function isFullSubmissionReader() {
+      return isBootstrappedAdmin() || (hasReviewerDoc() && reviewerRole() in ['admin', 'kepala_kanwil']);
+    }
+
+    // Bidang / Bagian Reviewer: ONLY reads complaints addressed to or assigned to their own Bidang/Bagian
+    function isUnitReviewer() {
+      return hasReviewerDoc() &&
+        reviewerRole() in ['bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk'];
+    }
+
+    function canReadSubmissionData(subData) {
+      return subData.authorId == request.auth.uid ||
+        isFullSubmissionReader() ||
+        (isUnitReviewer() && (
+          subData.targetLeadership == reviewerUnitLabel() ||
+          subData.handledByRole == reviewerUnitLabel()
+        ));
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidSystemBootstrap(data) {
+      return data.keys().hasAll(['adminUid', 'initializedAt']) &&
+        data.keys().hasOnly(['adminUid', 'initializedAt']) &&
+        isValidId(data.adminUid) &&
+        data.initializedAt is timestamp;
+    }
+
+    function isValidUsernameDirectory(data) {
+      return data.keys().hasAll(['authAlias', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['authAlias', 'status', 'updatedAt']) &&
+        data.status in ['active', 'deleted'] &&
+        data.authAlias is string &&
+        (
+          (data.status == 'deleted' && data.authAlias == '') ||
+          (data.status == 'active' && data.authAlias.size() >= 5 && data.authAlias.size() <= 160)
+        ) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRevokedUid(data) {
+      return data.keys().hasAll(['uid', 'revokedBy', 'revokedAt']) &&
+        data.keys().hasOnly(['uid', 'revokedBy', 'revokedAt']) &&
+        isValidId(data.uid) &&
+        isValidId(data.revokedBy) &&
+        data.revokedAt is timestamp;
+    }
+
+    function isValidEmployeeProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'unit', 'nip', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'unit', 'nip', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
+        data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorizedReviewer(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'unitLabel', 'inviteId', 'assignedBy', 'assignedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'unitLabel', 'inviteId', 'assignedBy', 'assignedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk'] &&
+        data.unitLabel is string && data.unitLabel.size() >= 3 && data.unitLabel.size() <= 80 &&
+        data.inviteId is string && data.inviteId.size() <= 128 && data.inviteId.matches('^[a-zA-Z0-9_\\-]*$') &&
+        isValidId(data.assignedBy) &&
+        data.assignedAt is timestamp;
+    }
+
+    function isValidReviewerInvite(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'unit', 'nip', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'unit', 'nip', 'createdBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk', 'pegawai'] &&
+        data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
+        data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'ticketCode', 'authorId', 'isAnonymous', 'senderDisplayName', 'senderUnit',
+          'type', 'category', 'targetLeadership', 'priority', 'title', 'description',
+          'status', 'handledByRole', 'handledByName', 'hasOfficialResponse', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ticketCode', 'authorId', 'isAnonymous', 'senderDisplayName', 'senderUnit',
+          'type', 'category', 'targetLeadership', 'priority', 'title', 'description',
+          'status', 'handledByRole', 'handledByName', 'hasOfficialResponse', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ticketCode is string && data.ticketCode.size() >= 10 && data.ticketCode.size() <= 24 &&
+        data.ticketCode.matches('^DJPB-[0-9]{4}-[A-Z0-9]{4,8}$') &&
+        isValidId(data.authorId) &&
+        data.isAnonymous is bool &&
+        data.senderDisplayName is string && data.senderDisplayName.size() >= 2 && data.senderDisplayName.size() <= 120 &&
+        data.senderUnit is string && data.senderUnit.size() >= 2 && data.senderUnit.size() <= 80 &&
+        data.type in ['keluhan', 'saran', 'masukan'] &&
+        data.category in [
+          'Sarana & Prasarana', 'Layanan Kepegawaian', 'Tata Kelola & Kepatuhan',
+          'Sistem Kerja & TI', 'Kesejahteraan & Lingkungan Kerja', 'Lainnya'
+        ] &&
+        data.targetLeadership in [
+          'Kepala Kanwil', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
+        ] &&
+        data.priority in ['Normal', 'Penting', 'Mendesak'] &&
+        data.title is string && data.title.size() >= 5 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() >= 15 && data.description.size() <= 4000 &&
+        data.status in ['Menunggu Telaah', 'Dalam Proses', 'Ditindaklanjuti', 'Selesai'] &&
+        data.handledByRole in [
+          'Belum Ditentukan', 'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
+        ] &&
+        data.handledByName is string && data.handledByName.size() <= 120 &&
+        data.hasOfficialResponse is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubmissionResponse(data) {
+      return data.keys().hasAll(['submissionId', 'authorId', 'senderName', 'senderRoleLabel', 'visibility', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['submissionId', 'authorId', 'senderName', 'senderRoleLabel', 'visibility', 'message', 'createdAt', 'updatedAt']) &&
+        isValidId(data.submissionId) &&
+        isValidId(data.authorId) &&
+        data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 120 &&
+        data.senderRoleLabel in [
+          'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Pegawai Pelapor'
+        ] &&
+        data.visibility in ['author', 'internal'] &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 3000 &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // 4. Collection Rules
+
+    // One-time Admin bootstrap sentinel
+    match /system_config/{docId} {
+      allow get: if docId == 'bootstrap' && isSignedIn();
+      allow create: if docId == 'bootstrap' &&
+        isSignedIn() &&
+        !exists(/databases/$(database)/documents/system_config/bootstrap) &&
+        isValidSystemBootstrap(incoming()) &&
+        incoming().adminUid == request.auth.uid &&
+        incoming().initializedAt == request.time &&
+        request.auth.token.email.lower() in ['admin@sikap.djpbriau.internal', 'nauvalsdm82@gmail.com'];
+      allow update, delete: if false;
+    }
+
+    // Username Login Alias Directory (contains only opaque internal authAlias & status, no PII)
+    match /username_directory/{usernameKey} {
+      allow get: if isValidId(usernameKey);
+      allow list: if isAdmin();
+      allow create: if isValidId(usernameKey) &&
+        isValidUsernameDirectory(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isSignedIn() &&
+            incoming().status == 'active' &&
+            incoming().authAlias.lower() == request.auth.token.email.lower()
+          )
+        );
+      allow update: if isValidId(usernameKey) &&
+        isValidUsernameDirectory(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isSignedIn() &&
+            incoming().status == 'active' &&
+            incoming().authAlias.lower() == request.auth.token.email.lower() &&
+            (existing().status == 'deleted' || existing().authAlias.lower() == request.auth.token.email.lower())
+          )
+        );
+      allow delete: if isValidId(usernameKey) && isAdmin();
+    }
+
+    // Revoked Auth UIDs (blocks deleted or replaced users immediately across all collections)
+    match /revoked_uids/{uid} {
+      allow get: if isValidId(uid) && request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) &&
+        isAdmin() &&
+        isValidRevokedUid(incoming()) &&
+        incoming().uid == uid &&
+        incoming().revokedBy == request.auth.uid &&
+        incoming().revokedAt == request.time;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Employee Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isFullSubmissionReader() || isUnitReviewer());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidEmployeeProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(userId) &&
+            incoming().email.lower() == request.auth.token.email.lower()
+          )
+        );
+      allow update: if isValidId(userId) &&
+        (isOwner(userId) || isAdmin()) &&
+        isValidEmployeeProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'unit', 'nip', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Authorized Roles (Admin, Kepala Kanwil, and Bidang/Bagian)
+    match /authorized_reviewers/{reviewerUid} {
+      allow get: if isValidId(reviewerUid) && (isOwner(reviewerUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(reviewerUid) &&
+        isValidAuthorizedReviewer(incoming()) &&
+        incoming().uid == reviewerUid &&
+        incoming().assignedAt == request.time && (
+          isAdmin() || (
+            // One-time initial Admin bootstrap
+            isOwner(reviewerUid) &&
+            incoming().role == 'admin' &&
+            !exists(/databases/$(database)/documents/system_config/bootstrap) &&
+            existsAfter(/databases/$(database)/documents/system_config/bootstrap) &&
+            request.auth.token.email.lower() in ['admin@sikap.djpbriau.internal', 'nauvalsdm82@gmail.com']
+          ) || (
+            // Pre-authorized invite activation (for verified emails or admin-created invites)
+            isOwner(reviewerUid) &&
+            incoming().inviteId.size() > 0 &&
+            exists(/databases/$(database)/documents/reviewer_invites/$(incoming().inviteId)) &&
+            get(/databases/$(database)/documents/reviewer_invites/$(incoming().inviteId)).data.email.lower() == request.auth.token.email.lower() &&
+            get(/databases/$(database)/documents/reviewer_invites/$(incoming().inviteId)).data.role == incoming().role &&
+            incoming().role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk'] &&
+            incoming().email.lower() == request.auth.token.email.lower()
+          )
+        );
+      allow update: if isValidId(reviewerUid) &&
+        isAdmin() &&
+        isValidAuthorizedReviewer(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().assignedAt == existing().assignedAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'unitLabel', 'displayName', 'assignedBy']);
+      allow delete: if isValidId(reviewerUid) && isAdmin();
+    }
+
+    // Pre-authorized Role & Employee Invites
+    match /reviewer_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn() && (
+        isAdmin() || existing().email.lower() == request.auth.token.email.lower()
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || existing().email.lower() == request.auth.token.email.lower()
+      );
+      allow create: if isValidId(inviteId) &&
+        isAdmin() &&
+        isValidReviewerInvite(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(inviteId) &&
+        isAdmin() &&
+        isValidReviewerInvite(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'unit', 'nip']);
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    // Employee Submissions:
+    // - Author reads own submissions
+    // - Kepala Kanwil & Admin read ALL submissions
+    // - Bidang / Bagian ONLY read submissions matching pegawai choice (targetLeadership) or disposition (handledByRole)
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && canReadSubmissionData(existing());
+      allow list: if isSignedIn() && canReadSubmissionData(existing());
+      allow create: if isValidId(submissionId) &&
+        isSignedIn() &&
+        isValidSubmission(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().status == 'Menunggu Telaah' &&
+        incoming().handledByRole == 'Belum Ditentukan' &&
+        incoming().handledByName == '' &&
+        incoming().hasOfficialResponse == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(submissionId) &&
+        isSignedIn() &&
+        isValidSubmission(incoming()) &&
+        incoming().ticketCode == existing().ticketCode &&
+        incoming().authorId == existing().authorId &&
+        incoming().isAnonymous == existing().isAnonymous &&
+        incoming().senderDisplayName == existing().senderDisplayName &&
+        incoming().senderUnit == existing().senderUnit &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Kepala Kanwil, Admin, or targeted Bidang/Bagian triage & status update
+          (
+            (isFullSubmissionReader() || (isUnitReviewer() && (
+              existing().targetLeadership == reviewerUnitLabel() ||
+              existing().handledByRole == reviewerUnitLabel()
+            ))) &&
+            (existing().status != 'Selesai' || isAdmin()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'handledByRole', 'handledByName', 'priority', 'hasOfficialResponse', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Reporting employee edits submission while still Menunggu Telaah
+          (
+            existing().authorId == request.auth.uid &&
+            existing().status == 'Menunggu Telaah' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'category', 'targetLeadership', 'priority', 'title', 'description', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Reporting employee updates updatedAt when posting a clarification reply
+          (
+            existing().authorId == request.auth.uid &&
+            existing().status != 'Selesai' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+          )
+        );
+      allow delete: if isValidId(submissionId) && isSignedIn() && (
+        isAdmin() || (existing().authorId == request.auth.uid && existing().status == 'Menunggu Telaah')
+      );
+
+      // Subcollection: Official Responses & Internal Coordination Notes (Master Gate)
+      match /responses/{responseId} {
+        allow get: if isValidId(submissionId) && isValidId(responseId) && isSignedIn() &&
+          exists(/databases/$(database)/documents/submissions/$(submissionId)) && (
+            isFullSubmissionReader() ||
+            (isUnitReviewer() && (
+              get(/databases/$(database)/documents/submissions/$(submissionId)).data.targetLeadership == reviewerUnitLabel() ||
+              get(/databases/$(database)/documents/submissions/$(submissionId)).data.handledByRole == reviewerUnitLabel()
+            )) ||
+            (existing().visibility == 'author' &&
+             get(/databases/$(database)/documents/submissions/$(submissionId)).data.authorId == request.auth.uid)
+          );
+        allow list: if isValidId(submissionId) && isSignedIn() &&
+          exists(/databases/$(database)/documents/submissions/$(submissionId)) && (
+            isFullSubmissionReader() ||
+            (isUnitReviewer() && (
+              get(/databases/$(database)/documents/submissions/$(submissionId)).data.targetLeadership == reviewerUnitLabel() ||
+              get(/databases/$(database)/documents/submissions/$(submissionId)).data.handledByRole == reviewerUnitLabel()
+            )) ||
+            (existing().visibility == 'author' &&
+             get(/databases/$(database)/documents/submissions/$(submissionId)).data.authorId == request.auth.uid)
+          );
+        allow create: if isValidId(submissionId) && isValidId(responseId) &&
+          isSignedIn() &&
+          isValidSubmissionResponse(incoming()) &&
+          !('updatedAt' in incoming()) &&
+          exists(/databases/$(database)/documents/submissions/$(submissionId)) &&
+          incoming().submissionId == submissionId &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time && (
+            (
+              (isFullSubmissionReader() || (isUnitReviewer() && (
+                get(/databases/$(database)/documents/submissions/$(submissionId)).data.targetLeadership == reviewerUnitLabel() ||
+                get(/databases/$(database)/documents/submissions/$(submissionId)).data.handledByRole == reviewerUnitLabel()
+              ))) &&
+              incoming().senderRoleLabel in [
+                'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
+              ]
+            ) || (
+              get(/databases/$(database)/documents/submissions/$(submissionId)).data.authorId == request.auth.uid &&
+              get(/databases/$(database)/documents/submissions/$(submissionId)).data.status != 'Selesai' &&
+              incoming().visibility == 'author' &&
+              incoming().senderRoleLabel == 'Pegawai Pelapor'
+            )
+          );
+        allow update: if isValidId(submissionId) && isValidId(responseId) &&
+          isSignedIn() &&
+          isValidSubmissionResponse(incoming()) &&
+          exists(/databases/$(database)/documents/submissions/$(submissionId)) &&
+          incoming().submissionId == existing().submissionId &&
+          incoming().authorId == existing().authorId &&
+          incoming().senderName == existing().senderName &&
+          incoming().senderRoleLabel == existing().senderRoleLabel &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['message', 'visibility', 'updatedAt']) &&
+          existing().senderRoleLabel in [
+            'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
+          ] && (
+            isFullSubmissionReader() || (
+              isUnitReviewer() &&
+              get(/databases/$(database)/documents/submissions/$(submissionId)).data.status != 'Selesai' &&
+              (
+                get(/databases/$(database)/documents/submissions/$(submissionId)).data.targetLeadership == reviewerUnitLabel() ||
+                get(/databases/$(database)/documents/submissions/$(submissionId)).data.handledByRole == reviewerUnitLabel()
+              ) &&
+              (existing().authorId == request.auth.uid || existing().senderRoleLabel == reviewerUnitLabel())
+            )
+          );
+        allow delete: if isValidId(submissionId) && isValidId(responseId) && isAdmin();
+      }
+    }
+  }
+}

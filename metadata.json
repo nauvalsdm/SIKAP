@@ -1,0 +1,6 @@
+{
+  "name": "SIKAP · Kanwil DJPb Riau",
+  "description": "Portal resmi penyampaian keluhan, saran, dan masukan pegawai kepada pimpinan Kanwil DJPb Provinsi Riau dengan akses penelaahan terbatas bagi Kepala Kanwil, Bidang SKKI, dan Bagian Umum.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
