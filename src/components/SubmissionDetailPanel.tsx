@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
+  Clock,
   EyeOff,
   Lock,
   MessageSquare,
@@ -27,15 +29,22 @@ import {
   FIELD_LIMITS,
   HANDLED_BY_ROLES,
   PRIORITY_LEVELS,
+  RESPONSE_SLA_DAYS,
   SUBMISSION_STATUSES,
+  TARGET_LEADERSHIP_OPTIONS,
   formatIndonesianDate,
+  formatIndonesianDateTime,
   generateSafeId,
+  getSubmissionSlaInfo,
+  matchesUnitLeadershipTarget,
+  normalizeTargetLeadership,
   type HandledByRole,
   type PriorityLevel,
   type ResponseVisibility,
   type Submission,
   type SubmissionResponse,
   type SubmissionStatus,
+  type TargetLeadership,
 } from '@/src/lib/schema';
 import { PriorityText, StatusLabel, TypeText } from '@/src/components/StatusText';
 
@@ -89,6 +98,13 @@ export function SubmissionDetailPanel({
   const [savingEditResp, setSavingEditResp] = useState(false);
   const [editRespError, setEditRespError] = useState<string | null>(null);
 
+  // Employee target update state (allowed while status is Menunggu Telaah)
+  const [employeeTarget, setEmployeeTarget] = useState<TargetLeadership>(
+    normalizeTargetLeadership(submission.targetLeadership)
+  );
+  const [savingTarget, setSavingTarget] = useState(false);
+  const [targetFeedback, setTargetFeedback] = useState<string | null>(null);
+
   useEffect(() => {
     setTriageMessage(null);
     setReplySuccess(null);
@@ -96,13 +112,20 @@ export function SubmissionDetailPanel({
     setEditingRespId(null);
     setEditRespText('');
     setEditRespError(null);
+    setTargetFeedback(null);
   }, [submission.id]);
 
   useEffect(() => {
     setStatus(submission.status);
     setHandledByRole(submission.handledByRole);
     setPriority(submission.priority);
-  }, [submission.status, submission.handledByRole, submission.priority]);
+    setEmployeeTarget(normalizeTargetLeadership(submission.targetLeadership));
+  }, [
+    submission.status,
+    submission.handledByRole,
+    submission.priority,
+    submission.targetLeadership,
+  ]);
 
   useEffect(() => {
     if (!user) return;
@@ -146,9 +169,13 @@ export function SubmissionDetailPanel({
       reviewerRoleLabel !== 'Pegawai Pelapor' &&
       (isFullSubmissionReader ||
         (isUnitReviewer &&
-          reviewerUnitLabel !== null &&
-          (submission.targetLeadership === reviewerUnitLabel ||
-            submission.handledByRole === reviewerUnitLabel))));
+          matchesUnitLeadershipTarget(
+            submission.targetLeadership,
+            submission.handledByRole,
+            reviewerUnitLabel
+          ))));
+
+  const slaInfo = getSubmissionSlaInfo(submission);
 
   const canModifyTriage =
     mode === 'leadership' &&
@@ -369,6 +396,35 @@ export function SubmissionDetailPanel({
     }
   };
 
+  const canEditEmployeeTarget =
+    mode === 'employee' &&
+    user !== null &&
+    submission.authorId === user.uid &&
+    submission.status === 'Menunggu Telaah';
+
+  const handleSaveEmployeeTarget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditEmployeeTarget) return;
+    const currentNormalized = normalizeTargetLeadership(submission.targetLeadership);
+    if (employeeTarget === currentNormalized) return;
+
+    setSavingTarget(true);
+    setTargetFeedback(null);
+    setActionError(null);
+    try {
+      await updateDoc(doc(db, 'submissions', submission.id), {
+        targetLeadership: employeeTarget,
+        updatedAt: serverTimestamp(),
+      });
+      setTargetFeedback(`Tujuan penyampaian diperbarui dan dikirim ke ${employeeTarget}.`);
+      onUpdated();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `submissions/${submission.id}`);
+    } finally {
+      setSavingTarget(false);
+    }
+  };
+
   const canDelete =
     (mode === 'employee' && submission.status === 'Menunggu Telaah') ||
     (mode === 'leadership' && isAdmin);
@@ -431,6 +487,44 @@ export function SubmissionDetailPanel({
           </div>
         )}
       </div>
+
+      {slaInfo.needsFollowUp && (
+        <div
+          className={`rounded-xl border p-4 flex items-start gap-3 text-xs leading-relaxed ${
+            slaInfo.isOverdue
+              ? 'bg-red-50 border-red-200 text-red-900'
+              : 'bg-amber-50/80 border-amber-200 text-amber-950'
+          }`}
+        >
+          {slaInfo.isOverdue ? (
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+          ) : (
+            <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-0.5">
+            <div className="font-semibold">
+              {slaInfo.isOverdue
+                ? `Melewati Batas Tindak Lanjut (${RESPONSE_SLA_DAYS} Hari)`
+                : `Notifikasi Batas Tindak Lanjut (Maks. ${RESPONSE_SLA_DAYS} Hari)`}
+            </div>
+            <p>
+              {mode === 'leadership'
+                ? slaInfo.isOverdue
+                  ? `${slaInfo.statusLabel}. Segera kirim tanggapan resmi dan perbarui status tindak lanjut.`
+                  : `Harap menindaklanjuti dan memberikan tanggapan resmi paling lambat ${RESPONSE_SLA_DAYS} hari sejak laporan diterima${
+                      slaInfo.deadlineDate
+                        ? ` (batas: ${formatIndonesianDateTime(slaInfo.deadlineDate)})`
+                        : ''
+                    } · ${slaInfo.shortLabel}.`
+                : `${slaInfo.statusLabel}${
+                    slaInfo.deadlineDate
+                      ? ` (batas target: ${formatIndonesianDateTime(slaInfo.deadlineDate)})`
+                      : ''
+                  }.`}
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Main Detail & Thread */}
@@ -732,15 +826,17 @@ export function SubmissionDetailPanel({
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Ditujukan Awal</dt>
-                <dd className="font-medium text-slate-800 text-right">
-                  {submission.targetLeadership}
+                <dt className="text-slate-500">Ditujukan Kepada</dt>
+                <dd className="font-semibold text-[#0B2B5C] text-right">
+                  {normalizeTargetLeadership(submission.targetLeadership)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-slate-500">Unit Penangan</dt>
                 <dd className="font-medium text-slate-800 text-right">
-                  {submission.handledByRole}
+                  {submission.handledByRole === 'Belum Ditentukan'
+                    ? `Menunggu telaah ${normalizeTargetLeadership(submission.targetLeadership)}`
+                    : submission.handledByRole}
                 </dd>
               </div>
               {submission.handledByName && (
@@ -758,6 +854,48 @@ export function SubmissionDetailPanel({
                 </dd>
               </div>
             </dl>
+
+            {canEditEmployeeTarget && (
+              <form
+                onSubmit={handleSaveEmployeeTarget}
+                className="pt-4 border-t border-slate-200 space-y-2.5"
+              >
+                <label
+                  htmlFor="employee-edit-target"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Ubah Tujuan (Pimpinan / Bidang)
+                </label>
+                <select
+                  id="employee-edit-target"
+                  value={employeeTarget}
+                  onChange={(e) => {
+                    setEmployeeTarget(e.target.value as TargetLeadership);
+                    setTargetFeedback(null);
+                  }}
+                  className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                >
+                  {TARGET_LEADERSHIP_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+                {targetFeedback && (
+                  <p className="text-xs text-emerald-700 font-medium">{targetFeedback}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={
+                    savingTarget ||
+                    employeeTarget === normalizeTargetLeadership(submission.targetLeadership)
+                  }
+                  className="w-full py-1.5 px-3 text-xs font-semibold text-[#0B2B5C] bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  {savingTarget ? 'Memperbarui...' : 'Kirim ke Tujuan Baru'}
+                </button>
+              </form>
+            )}
           </div>
 
           {mode === 'leadership' && (

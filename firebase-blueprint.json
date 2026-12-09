@@ -108,6 +108,17 @@
             "Jabatan Fungsional"
           ]
         },
+        "jabatan": {
+          "type": "string",
+          "description": "Jabatan pegawai/pejabat di Kanwil DJPb Provinsi Riau.",
+          "enum": [
+            "Pelaksana",
+            "Jabatan Fungsional",
+            "Kepala Bidang",
+            "Kepala Bagian",
+            "Kepala Kanwil"
+          ]
+        },
         "nip": {
           "type": "string",
           "description": "Nomor Induk Pegawai (opsional).",
@@ -254,6 +265,17 @@
             "Jabatan Fungsional"
           ]
         },
+        "jabatan": {
+          "type": "string",
+          "description": "Jabatan pegawai/pejabat di Kanwil DJPb Provinsi Riau.",
+          "enum": [
+            "Pelaksana",
+            "Jabatan Fungsional",
+            "Kepala Bidang",
+            "Kepala Bagian",
+            "Kepala Kanwil"
+          ]
+        },
         "nip": {
           "type": "string",
           "description": "NIP pegawai/pejabat (opsional).",
@@ -338,9 +360,14 @@
         },
         "targetLeadership": {
           "type": "string",
-          "description": "Tujuan unit Bidang/Bagian atau Kepala Kanwil yang dipilih pegawai.",
+          "description": "Tujuan unit Pimpinan/Bagian/Bidang yang dipilih pegawai.",
           "enum": [
             "Kepala Kanwil",
+            "Kepala Bagian Umum",
+            "Kepala Bidang PPA I",
+            "Kepala Bidang PPA II",
+            "Kepala Bidang PAPK",
+            "Kepala Bidang SKKI",
             "Bidang SKKI",
             "Bagian Umum",
             "Bidang PPA I",

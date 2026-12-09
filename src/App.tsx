@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
+  Bell,
+  Clock,
   FilePlus2,
   History,
   Lock,
@@ -11,8 +14,16 @@ import {
   UserCircle2,
   X,
 } from 'lucide-react';
+import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { AuthProvider, useAuth } from '@/src/contexts/AuthContext';
+import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
+import {
+  RESPONSE_SLA_DAYS,
+  getSubmissionSlaInfo,
+  normalizeTargetLeadership,
+  type Submission,
+} from '@/src/lib/schema';
 import { SignInLanding } from '@/src/components/SignInLanding';
 import { ProfileView } from '@/src/components/ProfileView';
 import { SubmissionForm } from '@/src/components/SubmissionForm';
@@ -37,16 +48,190 @@ function WorkspaceShell() {
     username,
     profile,
     isAuthorizedReviewer,
+    hasLeadershipJabatanDashboard,
     isFullSubmissionReader,
+    isUnitReviewer,
     isAdmin,
     reviewerUnitLabel,
     reviewerRoleLabel,
     signOut,
   } = useAuth();
+  const canAccessDashboardAspirasi = isAuthorizedReviewer || hasLeadershipJabatanDashboard;
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('submit');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifSubmissions, setNotifSubmissions] = useState<Submission[]>([]);
+  const [focusedSubmissionId, setFocusedSubmissionId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const autoRoutedUidRef = useRef<string | null>(null);
+  const notifContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isAuthorizedReviewer) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [isAuthorizedReviewer]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(event.target as Node)
+      ) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [notifOpen]);
+
+  useEffect(() => {
+    if (!authReady || loadingData || !user || !isAuthorizedReviewer) {
+      setNotifSubmissions([]);
+      return;
+    }
+
+    if (isFullSubmissionReader) {
+      const q = query(collection(db, 'submissions'), orderBy('createdAt', 'desc'), limit(100));
+      return onSnapshot(
+        q,
+        (snap) => {
+          setNotifSubmissions(
+            snap.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<Submission, 'id'>),
+            }))
+          );
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.LIST, 'submissions(notifications)');
+        }
+      );
+    }
+
+    if (isUnitReviewer && reviewerUnitLabel) {
+      let primaryDocs: Submission[] = [];
+      let legacyDocs: Submission[] = [];
+      let handledDocs: Submission[] = [];
+
+      const primaryTarget = normalizeTargetLeadership(reviewerUnitLabel);
+      const hasLegacyTarget = primaryTarget !== reviewerUnitLabel;
+
+      const mergeAndSet = () => {
+        const mergedMap = new Map<string, Submission>();
+        for (const docItem of primaryDocs) {
+          mergedMap.set(docItem.id, docItem);
+        }
+        for (const docItem of legacyDocs) {
+          mergedMap.set(docItem.id, docItem);
+        }
+        for (const docItem of handledDocs) {
+          mergedMap.set(docItem.id, docItem);
+        }
+        setNotifSubmissions(Array.from(mergedMap.values()));
+      };
+
+      const primaryTargetQ = query(
+        collection(db, 'submissions'),
+        where('targetLeadership', '==', primaryTarget),
+        limit(100)
+      );
+      const handledQ = query(
+        collection(db, 'submissions'),
+        where('handledByRole', '==', reviewerUnitLabel),
+        limit(100)
+      );
+
+      const unsubPrimary = onSnapshot(
+        primaryTargetQ,
+        (snap) => {
+          primaryDocs = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<Submission, 'id'>),
+          }));
+          mergeAndSet();
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.LIST, 'submissions(notifications-target)');
+        }
+      );
+
+      const unsubLegacy = hasLegacyTarget
+        ? onSnapshot(
+            query(
+              collection(db, 'submissions'),
+              where('targetLeadership', '==', reviewerUnitLabel),
+              limit(100)
+            ),
+            (snap) => {
+              legacyDocs = snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<Submission, 'id'>),
+              }));
+              mergeAndSet();
+            },
+            (err) => {
+              handleFirestoreError(
+                err,
+                OperationType.LIST,
+                'submissions(notifications-legacy-target)'
+              );
+            }
+          )
+        : () => {};
+
+      const unsubHandled = onSnapshot(
+        handledQ,
+        (snap) => {
+          handledDocs = snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<Submission, 'id'>),
+          }));
+          mergeAndSet();
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.LIST, 'submissions(notifications-handled)');
+        }
+      );
+
+      return () => {
+        unsubPrimary();
+        unsubLegacy();
+        unsubHandled();
+      };
+    }
+
+    setNotifSubmissions([]);
+  }, [
+    authReady,
+    isAuthorizedReviewer,
+    isFullSubmissionReader,
+    isUnitReviewer,
+    loadingData,
+    reviewerUnitLabel,
+    user,
+  ]);
+
+  const pendingSlaNotifications = useMemo(() => {
+    return notifSubmissions
+      .map((submission) => ({
+        submission,
+        sla: getSubmissionSlaInfo(submission, nowMs),
+      }))
+      .filter((entry) => entry.sla.needsFollowUp)
+      .sort((a, b) => a.sla.remainingMs - b.sla.remainingMs);
+  }, [notifSubmissions, nowMs]);
+
+  const overdueSlaCount = useMemo(
+    () => pendingSlaNotifications.filter((entry) => entry.sla.isOverdue).length,
+    [pendingSlaNotifications]
+  );
+
+  const handleClearFocusedSubmission = useCallback(() => {
+    setFocusedSubmissionId(null);
+  }, []);
 
   // Automatically land on Dashboard for Kepala Kanwil, Admin, and Bidang/Bagian upon sign-in
   useEffect(() => {
@@ -57,28 +242,28 @@ function WorkspaceShell() {
     }
     if (!loadingData && profile && autoRoutedUidRef.current !== user.uid) {
       autoRoutedUidRef.current = user.uid;
-      if (isAuthorizedReviewer) {
+      if (canAccessDashboardAspirasi) {
         setActiveTab('inbox');
       } else {
         setActiveTab('submit');
       }
     }
-  }, [isAuthorizedReviewer, loadingData, profile, user]);
+  }, [canAccessDashboardAspirasi, loadingData, profile, user]);
 
   useEffect(() => {
-    if (activeTab === 'inbox' && !isAuthorizedReviewer) {
+    if (activeTab === 'inbox' && !canAccessDashboardAspirasi) {
       setActiveTab('submit');
     }
     if (activeTab === 'kakanwil_responses' && !isFullSubmissionReader) {
-      setActiveTab(isAuthorizedReviewer ? 'inbox' : 'submit');
+      setActiveTab(canAccessDashboardAspirasi ? 'inbox' : 'submit');
     }
     if (activeTab === 'governance' && !isAdmin) {
-      setActiveTab(isAuthorizedReviewer ? 'inbox' : 'submit');
+      setActiveTab(canAccessDashboardAspirasi ? 'inbox' : 'submit');
     }
     if ((activeTab === 'mine' || activeTab === 'submit') && isFullSubmissionReader) {
       setActiveTab('inbox');
     }
-  }, [activeTab, isAdmin, isAuthorizedReviewer, isFullSubmissionReader]);
+  }, [activeTab, canAccessDashboardAspirasi, isAdmin, isFullSubmissionReader]);
 
   if (!authReady || loadingData) {
     return (
@@ -107,9 +292,7 @@ function WorkspaceShell() {
     setMobileMenuOpen(false);
   };
 
-  const dashboardMenuLabel = isFullSubmissionReader
-    ? 'Dashboard Aspirasi'
-    : `Dashboard ${reviewerUnitLabel || 'Bidang'}`;
+  const dashboardMenuLabel = 'Dashboard Aspirasi';
 
   const currentTabTitle =
     activeTab === 'inbox'
@@ -141,11 +324,11 @@ function WorkspaceShell() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
-        {/* Leadership / Kepala Kanwil / Unit Dashboard Section */}
-        {isAuthorizedReviewer && (
+        {/* Leadership / Kepala Kanwil / Kepala Bidang / Kepala Bagian Dashboard Section */}
+        {canAccessDashboardAspirasi && (
           <div className="space-y-1">
             <div className="px-3 pb-1.5 text-xs font-semibold text-slate-400">
-              {isFullSubmissionReader ? 'Menu Kepala Kanwil' : 'Dashboard Unit'}
+              {isFullSubmissionReader ? 'Menu Kepala Kanwil' : 'Menu Pimpinan Unit'}
             </div>
             <button
               type="button"
@@ -199,7 +382,7 @@ function WorkspaceShell() {
         {/* Employee / Account Section */}
         <div
           className={`space-y-1 ${
-            isAuthorizedReviewer || isAdmin ? 'pt-4 border-t border-slate-200' : ''
+            canAccessDashboardAspirasi || isAdmin ? 'pt-4 border-t border-slate-200' : ''
           }`}
         >
           <div className="px-3 pb-1.5 text-xs font-semibold text-slate-400">
@@ -271,6 +454,7 @@ function WorkspaceShell() {
           </div>
           <div className="font-mono text-[11px] text-slate-400 truncate">@{username}</div>
           <div className="text-xs text-slate-500 truncate">
+            {profile.jabatan ? `${profile.jabatan} · ` : ''}
             {profile.unit}
             {isAuthorizedReviewer || isAdmin ? ` · ${reviewerRoleLabel}` : ''}
           </div>
@@ -330,8 +514,118 @@ function WorkspaceShell() {
             </div>
           </div>
 
-          {activeTab !== 'submit' && !isFullSubmissionReader && (
-            <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {isAuthorizedReviewer && (
+              <div className="relative" ref={notifContainerRef}>
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                    overdueSlaCount > 0
+                      ? 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
+                      : pendingSlaNotifications.length > 0
+                        ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                  }`}
+                  aria-expanded={notifOpen}
+                  aria-label="Notifikasi Batas Tindak Lanjut 3 Hari"
+                >
+                  <Bell className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">Notifikasi</span>
+                  <span
+                    className={`px-1.5 py-0.5 text-[11px] font-bold rounded ${
+                      overdueSlaCount > 0
+                        ? 'bg-red-700 text-white'
+                        : pendingSlaNotifications.length > 0
+                          ? 'bg-amber-700 text-white'
+                          : 'bg-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {pendingSlaNotifications.length}
+                  </span>
+                </button>
+
+                {notifOpen && (
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg z-40 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-900">
+                          Notifikasi Tindak Lanjut (Maks. {RESPONSE_SLA_DAYS} Hari)
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {pendingSlaNotifications.length === 0
+                            ? 'Semua aspirasi telah ditindaklanjuti.'
+                            : `${pendingSlaNotifications.length} menunggu tanggapan${
+                                overdueSlaCount > 0 ? ` · ${overdueSlaCount} melewati batas` : ''
+                              }`}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        aria-label="Tutup Notifikasi"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {pendingSlaNotifications.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-xs text-slate-500">
+                        Tidak ada aspirasi yang mendekati atau melewati batas waktu{' '}
+                        {RESPONSE_SLA_DAYS} hari.
+                      </div>
+                    ) : (
+                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                        {pendingSlaNotifications.slice(0, 12).map(({ submission, sla }) => (
+                          <button
+                            key={submission.id}
+                            type="button"
+                            onClick={() => {
+                              setFocusedSubmissionId(submission.id);
+                              setNotifOpen(false);
+                              setActiveTab(
+                                activeTab === 'kakanwil_responses' && isFullSubmissionReader
+                                  ? 'kakanwil_responses'
+                                  : 'inbox'
+                              );
+                            }}
+                            className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {submission.ticketCode} ·{' '}
+                                {normalizeTargetLeadership(submission.targetLeadership)}
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap ${
+                                  sla.isOverdue ? 'text-red-700' : 'text-amber-700'
+                                }`}
+                              >
+                                {sla.isOverdue ? (
+                                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                                ) : (
+                                  <Clock className="w-3 h-3 shrink-0" />
+                                )}
+                                {sla.shortLabel}
+                              </span>
+                            </div>
+                            <div className="text-xs font-semibold text-slate-900 line-clamp-1">
+                              {submission.title}
+                            </div>
+                            <div className="text-[11px] text-slate-500 line-clamp-1">
+                              {sla.statusLabel}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab !== 'submit' && !isFullSubmissionReader && (
               <button
                 type="button"
                 onClick={() => setActiveTab('submit')}
@@ -339,8 +633,8 @@ function WorkspaceShell() {
               >
                 Sampaikan Aspirasi
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
@@ -350,13 +644,18 @@ function WorkspaceShell() {
           {activeTab === 'mine' && !isFullSubmissionReader && (
             <MySubmissionsView onCreateNew={() => setActiveTab('submit')} />
           )}
-          {activeTab === 'inbox' && isAuthorizedReviewer && (
+          {activeTab === 'inbox' && canAccessDashboardAspirasi && (
             <LeadershipInboxView
               onOpenKepalaKanwilResponses={() => handleSelectTab('kakanwil_responses')}
+              focusedSubmissionId={focusedSubmissionId}
+              onClearFocusedSubmission={handleClearFocusedSubmission}
             />
           )}
           {activeTab === 'kakanwil_responses' && isFullSubmissionReader && (
-            <KepalaKanwilResponseView />
+            <KepalaKanwilResponseView
+              focusedSubmissionId={focusedSubmissionId}
+              onClearFocusedSubmission={handleClearFocusedSubmission}
+            />
           )}
           {activeTab === 'governance' && isAdmin && <AccessGovernanceView />}
           {activeTab === 'profile' && <ProfileView />}

@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
 import { Check, KeyRound, UserCheck } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
-import { FIELD_LIMITS, KANWIL_UNITS, roleToUnit, type KanwilUnit } from '@/src/lib/schema';
+import {
+  FIELD_LIMITS,
+  JABATAN_OPTIONS,
+  KANWIL_UNITS,
+  roleToUnit,
+  type Jabatan,
+  type KanwilUnit,
+} from '@/src/lib/schema';
 
 export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }) {
   const {
@@ -12,6 +19,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
     isBootstrappedAdmin,
     isFullSubmissionReader,
     isUnitReviewer,
+    hasLeadershipJabatanDashboard,
     saveProfile,
     changeOwnPassword,
     signOut,
@@ -22,6 +30,10 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
   );
   const [unit, setUnit] = useState<KanwilUnit>(
     profile?.unit || (reviewerRecord ? roleToUnit(reviewerRecord.role) : 'Bagian Umum')
+  );
+  const [jabatan, setJabatan] = useState<Jabatan>(
+    profile?.jabatan ||
+      (reviewerRecord?.role === 'kepala_kanwil' ? 'Kepala Kanwil' : 'Pelaksana')
   );
   const [nip, setNip] = useState(profile?.nip || '');
   const [saving, setSaving] = useState(false);
@@ -61,7 +73,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
 
     setSaving(true);
     try {
-      await saveProfile({ displayName: trimmedName, unit, nip: trimmedNip });
+      await saveProfile({ displayName: trimmedName, unit, jabatan, nip: trimmedNip });
       setSavedNotice(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan profil pegawai.');
@@ -104,8 +116,10 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
       : isFullSubmissionReader && reviewerRecord
         ? `${reviewerRecord.unitLabel} (Dashboard Semua Keluhan & Pengaturan User)`
         : isUnitReviewer && reviewerRecord
-          ? `${reviewerRecord.unitLabel} (Baca Keluhan Sesuai Pilihan Pegawai)`
-          : 'Pegawai (Laporan Sendiri)';
+          ? `${reviewerRecord.unitLabel} (Dashboard Aspirasi Unit Sesuai Pilihan Pegawai)`
+          : hasLeadershipJabatanDashboard && profile
+            ? `${profile.jabatan} · ${profile.unit} (Dashboard Aspirasi · Menunggu Aktivasi Kewenangan)`
+            : 'Pegawai (Laporan Sendiri)';
 
   return (
     <div
@@ -161,22 +175,42 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
             />
           </div>
 
-          <div>
-            <label htmlFor="profile-unit" className="block text-sm font-medium text-slate-800 mb-1.5">
-              Unit Kerja / Bidang
-            </label>
-            <select
-              id="profile-unit"
-              value={unit}
-              onChange={(e) => setUnit(e.target.value as KanwilUnit)}
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
-            >
-              {KANWIL_UNITS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="profile-unit" className="block text-sm font-medium text-slate-800 mb-1.5">
+                Unit Kerja / Bidang
+              </label>
+              <select
+                id="profile-unit"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value as KanwilUnit)}
+                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              >
+                {KANWIL_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="profile-jabatan" className="block text-sm font-medium text-slate-800 mb-1.5">
+                Jabatan
+              </label>
+              <select
+                id="profile-jabatan"
+                value={jabatan}
+                onChange={(e) => setJabatan(e.target.value as Jabatan)}
+                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              >
+                {JABATAN_OPTIONS.map((j) => (
+                  <option key={j} value={j}>
+                    {j}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div>

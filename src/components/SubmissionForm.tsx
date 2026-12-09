@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { CheckCircle2, EyeOff, Lock, Send, UserCheck } from 'lucide-react';
+import { CheckCircle2, Clock, EyeOff, Lock, Send, UserCheck } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   FIELD_LIMITS,
   PRIORITY_LEVELS,
+  RESPONSE_SLA_DAYS,
+  RESPONSE_SLA_MS,
   SUBMISSION_CATEGORIES,
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
   TARGET_LEADERSHIP_OPTIONS,
+  formatIndonesianDateTime,
   generateSafeId,
   generateTicketCode,
   type PriorityLevel,
@@ -36,6 +39,7 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdTicket, setCreatedTicket] = useState<string | null>(null);
+  const [submittedDeadline, setSubmittedDeadline] = useState<Date | null>(null);
   const [lastTarget, setLastTarget] = useState<TargetLeadership>('Kepala Kanwil');
   const [lastIsAnonymous, setLastIsAnonymous] = useState(false);
 
@@ -95,6 +99,7 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
 
       setLastTarget(targetLeadership);
       setLastIsAnonymous(isAnonymous);
+      setSubmittedDeadline(new Date(Date.now() + RESPONSE_SLA_MS));
       setCreatedTicket(ticketCode);
       setTitle('');
       setDescription('');
@@ -119,16 +124,15 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
               Penyampaian Berhasil Dikirim
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Aspirasi Anda telah tersimpan aman di sistem dan dapat dibaca oleh{' '}
-              <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>
+              Aspirasi Anda telah terkirim dan masuk ke{' '}
+              <strong className="font-semibold text-slate-900">Dashboard Aspirasi</strong> milik{' '}
+              <strong className="font-semibold text-slate-900">{lastTarget}</strong>
               {lastTarget !== 'Kepala Kanwil' ? (
                 <>
                   {' '}
-                  dan{' '}
-                  <strong className="font-semibold text-slate-900">
-                    Kepala {lastTarget}
-                  </strong>{' '}
-                  sesuai pilihan Anda. Bidang atau Bagian lain tidak dapat membaca laporan ini.
+                  (serta dapat dipantau oleh{' '}
+                  <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>). Bidang
+                  atau Bagian lain tidak dapat membaca laporan ini.
                 </>
               ) : (
                 '. Bidang atau Bagian lain tidak dapat membaca laporan ini.'
@@ -145,11 +149,25 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
             </span>
           </div>
           <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-200 text-xs">
+            <span className="text-slate-500">Ditujukan Kepada (Pimpinan / Bidang)</span>
+            <span className="font-semibold text-[#0B2B5C]">
+              {lastTarget} · Terkirim
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-200 text-xs">
             <span className="text-slate-500">Mode Identitas Pelapor</span>
             <span className="font-medium text-slate-800">
               {lastIsAnonymous
                 ? 'Secara Anonim (Pegawai Anonim · Dirahasiakan)'
                 : `Pegawai yang Bersangkutan (${profile?.displayName})`}
+            </span>
+          </div>
+          <div className="flex items-start gap-2 pt-2 border-t border-slate-200 text-xs text-amber-900">
+            <Clock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-700" />
+            <span>
+              Notifikasi batas waktu telah diaktifkan: tanggapan ditindaklanjuti paling lambat{' '}
+              <strong>{RESPONSE_SLA_DAYS} hari</strong>
+              {submittedDeadline ? ` (batas: ${formatIndonesianDateTime(submittedDeadline)})` : ''}.
             </span>
           </div>
         </div>
@@ -252,8 +270,8 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
             </select>
             <p className="mt-1 text-[11px] text-slate-500">
               {targetLeadership === 'Kepala Kanwil'
-                ? 'Dibaca oleh Kepala Kanwil atau Bagian/Bidang yang dituju oleh pegawai.'
-                : `Dibaca oleh Kepala Kanwil atau Bagian/Bidang yang dituju oleh pegawai (${targetLeadership}).`}
+                ? 'Masuk ke Dashboard Aspirasi Kepala Kanwil. Bidang / Bagian lain tidak dapat membaca laporan ini.'
+                : `Masuk ke Dashboard Aspirasi ${targetLeadership} (serta dapat dipantau Kepala Kanwil). Bidang / Bagian lain tidak dapat membaca laporan ini.`}
             </p>
           </div>
         </div>
@@ -412,11 +430,22 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
           </div>
         )}
 
+        <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-lg flex items-start gap-2.5 text-xs text-amber-950">
+          <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <span>
+            <strong>Notifikasi Batas Waktu Tindak Lanjut:</strong> Setiap laporan yang masuk akan
+            memicu notifikasi pengingat kepada pimpinan/bidang tujuan agar tanggapan ditindaklanjuti
+            dalam waktu <strong>paling lambat {RESPONSE_SLA_DAYS} hari</strong>.
+          </span>
+        </div>
+
         <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-slate-200">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Lock className="w-3.5 h-3.5 shrink-0" />
             <span>
-              Dibaca oleh Kepala Kanwil atau Bagian/Bidang yang dituju oleh pegawai
+              Akan terkirim langsung kepada{' '}
+              <strong className="font-medium text-slate-700">{targetLeadership}</strong> (dan dapat
+              dibaca Kepala Kanwil)
             </span>
           </div>
 

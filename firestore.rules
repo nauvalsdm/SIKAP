@@ -68,13 +68,40 @@ service cloud.firestore {
         reviewerRole() in ['bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk'];
     }
 
+    function matchesUnitTarget(subData) {
+      return hasReviewerDoc() && (
+        (reviewerRole() == 'bagian_umum' && (
+          subData.targetLeadership == 'Kepala Bagian Umum' ||
+          subData.targetLeadership == 'Bagian Umum' ||
+          subData.handledByRole == 'Bagian Umum'
+        )) ||
+        (reviewerRole() == 'bidang_ppa_1' && (
+          subData.targetLeadership == 'Kepala Bidang PPA I' ||
+          subData.targetLeadership == 'Bidang PPA I' ||
+          subData.handledByRole == 'Bidang PPA I'
+        )) ||
+        (reviewerRole() == 'bidang_ppa_2' && (
+          subData.targetLeadership == 'Kepala Bidang PPA II' ||
+          subData.targetLeadership == 'Bidang PPA II' ||
+          subData.handledByRole == 'Bidang PPA II'
+        )) ||
+        (reviewerRole() == 'bidang_papk' && (
+          subData.targetLeadership == 'Kepala Bidang PAPK' ||
+          subData.targetLeadership == 'Bidang PAPK' ||
+          subData.handledByRole == 'Bidang PAPK'
+        )) ||
+        (reviewerRole() == 'bidang_skki' && (
+          subData.targetLeadership == 'Kepala Bidang SKKI' ||
+          subData.targetLeadership == 'Bidang SKKI' ||
+          subData.handledByRole == 'Bidang SKKI'
+        ))
+      );
+    }
+
     function canReadSubmissionData(subData) {
       return subData.authorId == request.auth.uid ||
         isFullSubmissionReader() ||
-        (isUnitReviewer() && (
-          subData.targetLeadership == reviewerUnitLabel() ||
-          subData.handledByRole == reviewerUnitLabel()
-        ));
+        (isUnitReviewer() && matchesUnitTarget(subData));
     }
 
     // 3. Entity Validation Blueprints
@@ -107,11 +134,12 @@ service cloud.firestore {
 
     function isValidEmployeeProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'unit', 'nip', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'email', 'unit', 'nip', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'unit', 'jabatan', 'nip', 'createdAt', 'updatedAt']) &&
         isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
+        (!('jabatan' in data) || data.jabatan in ['Pelaksana', 'Jabatan Fungsional', 'Kepala Bidang', 'Kepala Bagian', 'Kepala Kanwil']) &&
         data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -132,11 +160,12 @@ service cloud.firestore {
 
     function isValidReviewerInvite(data) {
       return data.keys().hasAll(['email', 'displayName', 'role', 'unit', 'nip', 'createdBy', 'createdAt']) &&
-        data.keys().hasOnly(['email', 'displayName', 'role', 'unit', 'nip', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'unit', 'jabatan', 'nip', 'createdBy', 'createdAt']) &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
         data.role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk', 'pegawai'] &&
         data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
+        (!('jabatan' in data) || data.jabatan in ['Pelaksana', 'Jabatan Fungsional', 'Kepala Bidang', 'Kepala Bagian', 'Kepala Kanwil']) &&
         data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
         isValidId(data.createdBy) &&
         data.createdAt is timestamp;
@@ -165,7 +194,17 @@ service cloud.firestore {
           'Sistem Kerja & TI', 'Kesejahteraan & Lingkungan Kerja', 'Lainnya'
         ] &&
         data.targetLeadership in [
-          'Kepala Kanwil', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
+          'Kepala Kanwil',
+          'Kepala Bagian Umum',
+          'Kepala Bidang PPA I',
+          'Kepala Bidang PPA II',
+          'Kepala Bidang PAPK',
+          'Kepala Bidang SKKI',
+          'Bidang SKKI',
+          'Bagian Umum',
+          'Bidang PPA I',
+          'Bidang PPA II',
+          'Bidang PAPK'
         ] &&
         data.priority in ['Normal', 'Penting', 'Mendesak'] &&
         data.title is string && data.title.size() >= 5 && data.title.size() <= 160 &&
@@ -270,7 +309,7 @@ service cloud.firestore {
         incoming().email == existing().email &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'unit', 'nip', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'unit', 'jabatan', 'nip', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(userId);
     }
 
@@ -328,7 +367,7 @@ service cloud.firestore {
         isValidReviewerInvite(incoming()) &&
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'unit', 'nip']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role', 'unit', 'jabatan', 'nip']);
       allow delete: if isValidId(inviteId) && isAdmin();
     }
 
@@ -342,6 +381,14 @@ service cloud.firestore {
       allow create: if isValidId(submissionId) &&
         isSignedIn() &&
         isValidSubmission(incoming()) &&
+        incoming().targetLeadership in [
+          'Kepala Kanwil',
+          'Kepala Bagian Umum',
+          'Kepala Bidang PPA I',
+          'Kepala Bidang PPA II',
+          'Kepala Bidang PAPK',
+          'Kepala Bidang SKKI'
+        ] &&
         incoming().authorId == request.auth.uid &&
         incoming().status == 'Menunggu Telaah' &&
         incoming().handledByRole == 'Belum Ditentukan' &&
@@ -361,10 +408,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           // Action 1: Kepala Kanwil, Admin, or targeted Bidang/Bagian triage & status update
           (
-            (isFullSubmissionReader() || (isUnitReviewer() && (
-              existing().targetLeadership == reviewerUnitLabel() ||
-              existing().handledByRole == reviewerUnitLabel()
-            ))) &&
+            (isFullSubmissionReader() || (isUnitReviewer() && matchesUnitTarget(existing()))) &&
             (existing().status != 'Selesai' || isAdmin()) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'handledByRole', 'handledByName', 'priority', 'hasOfficialResponse', 'updatedAt'
@@ -394,20 +438,14 @@ service cloud.firestore {
         allow get: if isValidId(submissionId) && isValidId(responseId) && isSignedIn() &&
           exists(/databases/$(database)/documents/submissions/$(submissionId)) && (
             isFullSubmissionReader() ||
-            (isUnitReviewer() && (
-              get(/databases/$(database)/documents/submissions/$(submissionId)).data.targetLeadership == reviewerUnitLabel() ||
-              get(/databases/$(database)/documents/submissions/$(submissionId)).data.handledByRole == reviewerUnitLabel()
-            )) ||
+            (isUnitReviewer() && matchesUnitTarget(get(/databases/$(database)/documents/submissions/$(submissionId)).data)) ||
             (existing().visibility == 'author' &&
              get(/databases/$(database)/documents/submissions/$(submissionId)).data.authorId == request.auth.uid)
           );
         allow list: if isValidId(submissionId) && isSignedIn() &&
           exists(/databases/$(database)/documents/submissions/$(submissionId)) && (
             isFullSubmissionReader() ||
-            (isUnitReviewer() && (
-              get(/databases/$(database)/documents/submissions/$(submissionId)).data.targetLeadership == reviewerUnitLabel() ||
-              get(/databases/$(database)/documents/submissions/$(submissionId)).data.handledByRole == reviewerUnitLabel()
-            )) ||
+            (isUnitReviewer() && matchesUnitTarget(get(/databases/$(database)/documents/submissions/$(submissionId)).data)) ||
             (existing().visibility == 'author' &&
              get(/databases/$(database)/documents/submissions/$(submissionId)).data.authorId == request.auth.uid)
           );
@@ -420,10 +458,7 @@ service cloud.firestore {
           incoming().authorId == request.auth.uid &&
           incoming().createdAt == request.time && (
             (
-              (isFullSubmissionReader() || (isUnitReviewer() && (
-                get(/databases/$(database)/documents/submissions/$(submissionId)).data.targetLeadership == reviewerUnitLabel() ||
-                get(/databases/$(database)/documents/submissions/$(submissionId)).data.handledByRole == reviewerUnitLabel()
-              ))) &&
+              (isFullSubmissionReader() || (isUnitReviewer() && matchesUnitTarget(get(/databases/$(database)/documents/submissions/$(submissionId)).data))) &&
               incoming().senderRoleLabel in [
                 'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
               ]
@@ -451,10 +486,7 @@ service cloud.firestore {
             isFullSubmissionReader() || (
               isUnitReviewer() &&
               get(/databases/$(database)/documents/submissions/$(submissionId)).data.status != 'Selesai' &&
-              (
-                get(/databases/$(database)/documents/submissions/$(submissionId)).data.targetLeadership == reviewerUnitLabel() ||
-                get(/databases/$(database)/documents/submissions/$(submissionId)).data.handledByRole == reviewerUnitLabel()
-              ) &&
+              matchesUnitTarget(get(/databases/$(database)/documents/submissions/$(submissionId)).data) &&
               (existing().authorId == request.auth.uid || existing().senderRoleLabel == reviewerUnitLabel())
             )
           );

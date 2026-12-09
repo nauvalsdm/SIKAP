@@ -17,6 +17,16 @@ export const KANWIL_UNITS = [
 
 export type KanwilUnit = (typeof KANWIL_UNITS)[number];
 
+export const JABATAN_OPTIONS = [
+  'Pelaksana',
+  'Jabatan Fungsional',
+  'Kepala Bidang',
+  'Kepala Bagian',
+  'Kepala Kanwil',
+] as const;
+
+export type Jabatan = (typeof JABATAN_OPTIONS)[number];
+
 export const REVIEWER_ROLES = [
   'admin',
   'kepala_kanwil',
@@ -105,13 +115,23 @@ export type SubmissionCategory = (typeof SUBMISSION_CATEGORIES)[number];
 
 export const TARGET_LEADERSHIP_OPTIONS = [
   'Kepala Kanwil',
-  'Bidang SKKI',
+  'Kepala Bagian Umum',
+  'Kepala Bidang PPA I',
+  'Kepala Bidang PPA II',
+  'Kepala Bidang PAPK',
+  'Kepala Bidang SKKI',
+] as const;
+export type TargetLeadership = (typeof TARGET_LEADERSHIP_OPTIONS)[number];
+
+export const LEGACY_TARGET_LEADERSHIP_OPTIONS = [
   'Bagian Umum',
   'Bidang PPA I',
   'Bidang PPA II',
   'Bidang PAPK',
+  'Bidang SKKI',
 ] as const;
-export type TargetLeadership = (typeof TARGET_LEADERSHIP_OPTIONS)[number];
+export type LegacyTargetLeadership = (typeof LEGACY_TARGET_LEADERSHIP_OPTIONS)[number];
+export type StoredTargetLeadership = TargetLeadership | LegacyTargetLeadership;
 
 export const PRIORITY_LEVELS = ['Normal', 'Penting', 'Mendesak'] as const;
 export type PriorityLevel = (typeof PRIORITY_LEVELS)[number];
@@ -173,6 +193,7 @@ export interface EmployeeProfile {
   displayName: string;
   email: string;
   unit: KanwilUnit;
+  jabatan?: Jabatan;
   nip: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -195,6 +216,7 @@ export interface ReviewerInvite {
   displayName: string;
   role: AuthorityRole;
   unit: KanwilUnit;
+  jabatan?: Jabatan;
   nip: string;
   createdBy: string;
   createdAt: Timestamp;
@@ -209,7 +231,7 @@ export interface Submission {
   senderUnit: string;
   type: SubmissionType;
   category: SubmissionCategory;
-  targetLeadership: TargetLeadership;
+  targetLeadership: StoredTargetLeadership;
   priority: PriorityLevel;
   title: string;
   description: string;
@@ -397,4 +419,201 @@ export function formatShortDate(ts?: Timestamp | null): string {
     month: 'short',
     year: 'numeric',
   }).format(ts.toDate());
+}
+
+export function normalizeTargetLeadership(raw: string): TargetLeadership {
+  switch (raw) {
+    case 'Bagian Umum':
+      return 'Kepala Bagian Umum';
+    case 'Bidang PPA I':
+      return 'Kepala Bidang PPA I';
+    case 'Bidang PPA II':
+      return 'Kepala Bidang PPA II';
+    case 'Bidang PAPK':
+      return 'Kepala Bidang PAPK';
+    case 'Bidang SKKI':
+      return 'Kepala Bidang SKKI';
+    case 'Kepala Bagian Umum':
+    case 'Kepala Bidang PPA I':
+    case 'Kepala Bidang PPA II':
+    case 'Kepala Bidang PAPK':
+    case 'Kepala Bidang SKKI':
+    case 'Kepala Kanwil':
+      return raw;
+    default:
+      return 'Kepala Kanwil';
+  }
+}
+
+export function targetLeadershipQueryValues(unitLabel: string): string[] {
+  if (unitLabel === 'Kepala Kanwil') return ['Kepala Kanwil'];
+  return [unitLabel, `Kepala ${unitLabel}`];
+}
+
+export function matchesUnitLeadershipTarget(
+  targetLeadership: string,
+  handledByRole: string,
+  unitLabel: string | null
+): boolean {
+  if (!unitLabel) return false;
+  return (
+    targetLeadership === unitLabel ||
+    targetLeadership === `Kepala ${unitLabel}` ||
+    handledByRole === unitLabel
+  );
+}
+
+export function targetLeadershipToHandledByRole(raw: string): HandledByRole {
+  switch (normalizeTargetLeadership(raw)) {
+    case 'Kepala Bagian Umum':
+      return 'Bagian Umum';
+    case 'Kepala Bidang PPA I':
+      return 'Bidang PPA I';
+    case 'Kepala Bidang PPA II':
+      return 'Bidang PPA II';
+    case 'Kepala Bidang PAPK':
+      return 'Bidang PAPK';
+    case 'Kepala Bidang SKKI':
+      return 'Bidang SKKI';
+    case 'Kepala Kanwil':
+    default:
+      return 'Kepala Kanwil';
+  }
+}
+
+export function suggestedRoleForJabatanAndUnit(
+  jabatan?: Jabatan,
+  unit?: KanwilUnit
+): ReviewerRole | null {
+  if (jabatan === 'Kepala Kanwil') return 'kepala_kanwil';
+  if (jabatan === 'Kepala Bagian') {
+    switch (unit) {
+      case 'Bidang SKKI':
+        return 'bidang_skki';
+      case 'Bidang PPA I':
+        return 'bidang_ppa_1';
+      case 'Bidang PPA II':
+        return 'bidang_ppa_2';
+      case 'Bidang PAPK':
+        return 'bidang_papk';
+      default:
+        return 'bagian_umum';
+    }
+  }
+  if (jabatan === 'Kepala Bidang') {
+    switch (unit) {
+      case 'Bagian Umum':
+        return 'bagian_umum';
+      case 'Bidang SKKI':
+        return 'bidang_skki';
+      case 'Bidang PPA I':
+        return 'bidang_ppa_1';
+      case 'Bidang PPA II':
+        return 'bidang_ppa_2';
+      case 'Bidang PAPK':
+        return 'bidang_papk';
+      default:
+        return null;
+    }
+  }
+  return null;
+}
+
+export const RESPONSE_SLA_DAYS = 3;
+export const RESPONSE_SLA_MS = RESPONSE_SLA_DAYS * 24 * 60 * 60 * 1000;
+
+export interface SubmissionSlaInfo {
+  needsFollowUp: boolean;
+  isOverdue: boolean;
+  isDueSoon: boolean;
+  deadlineDate: Date | null;
+  remainingMs: number;
+  statusLabel: string;
+  shortLabel: string;
+}
+
+export function formatIndonesianDateTime(date: Date): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+export function getSubmissionSlaInfo(
+  submission: Pick<Submission, 'createdAt' | 'status' | 'hasOfficialResponse'>,
+  nowMs = Date.now()
+): SubmissionSlaInfo {
+  const needsFollowUp = submission.status !== 'Selesai' && !submission.hasOfficialResponse;
+  const createdMs = submission.createdAt?.toMillis?.();
+
+  if (!createdMs) {
+    return {
+      needsFollowUp,
+      isOverdue: false,
+      isDueSoon: false,
+      deadlineDate: null,
+      remainingMs: RESPONSE_SLA_MS,
+      statusLabel: `Tindak lanjuti paling lambat ${RESPONSE_SLA_DAYS} hari sejak penyampaian`,
+      shortLabel: `Batas maks. ${RESPONSE_SLA_DAYS} hari`,
+    };
+  }
+
+  const deadlineMs = createdMs + RESPONSE_SLA_MS;
+  const deadlineDate = new Date(deadlineMs);
+  const remainingMs = deadlineMs - nowMs;
+
+  if (!needsFollowUp) {
+    return {
+      needsFollowUp: false,
+      isOverdue: false,
+      isDueSoon: false,
+      deadlineDate,
+      remainingMs,
+      statusLabel: submission.hasOfficialResponse
+        ? 'Tanggapan resmi telah dikirim'
+        : 'Tindak lanjut telah selesai',
+      shortLabel: 'Sudah ditindaklanjuti',
+    };
+  }
+
+  if (remainingMs <= 0) {
+    const overdueHours = Math.max(1, Math.floor(Math.abs(remainingMs) / (60 * 60 * 1000)));
+    const overdueDays = Math.floor(overdueHours / 24);
+    const remHours = overdueHours % 24;
+    const durationText =
+      overdueDays > 0
+        ? `${overdueDays} hari${remHours > 0 ? ` ${remHours} jam` : ''}`
+        : `${overdueHours} jam`;
+    return {
+      needsFollowUp: true,
+      isOverdue: true,
+      isDueSoon: false,
+      deadlineDate,
+      remainingMs,
+      statusLabel: `Melewati batas ${RESPONSE_SLA_DAYS} hari (${durationText}) · Segera tindak lanjuti`,
+      shortLabel: `Terlambat > ${RESPONSE_SLA_DAYS} hari`,
+    };
+  }
+
+  const totalHours = Math.max(1, Math.ceil(remainingMs / (60 * 60 * 1000)));
+  const daysLeft = Math.floor(totalHours / 24);
+  const hoursLeft = totalHours % 24;
+  const remainingText =
+    daysLeft > 0
+      ? `${daysLeft} hari${hoursLeft > 0 ? ` ${hoursLeft} jam` : ''}`
+      : `${totalHours} jam`;
+  const isDueSoon = remainingMs <= 24 * 60 * 60 * 1000;
+
+  return {
+    needsFollowUp: true,
+    isOverdue: false,
+    isDueSoon,
+    deadlineDate,
+    remainingMs,
+    statusLabel: `Tindak lanjuti paling lambat ${RESPONSE_SLA_DAYS} hari (sisa ${remainingText})`,
+    shortLabel: `Batas 3 hari · Sisa ${remainingText}`,
+  };
 }

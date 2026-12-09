@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  Bell,
   CheckCircle2,
+  Clock,
   EyeOff,
   Inbox,
   Lock,
@@ -25,12 +28,16 @@ import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   FIELD_LIMITS,
   HANDLED_BY_ROLES,
+  RESPONSE_SLA_DAYS,
   SUBMISSION_STATUSES,
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
   formatIndonesianDate,
   formatShortDate,
   generateSafeId,
+  getSubmissionSlaInfo,
+  normalizeTargetLeadership,
+  targetLeadershipToHandledByRole,
   type HandledByRole,
   type ResponseVisibility,
   type Submission,
@@ -42,7 +49,15 @@ import { PriorityText, StatusLabel, TypeText } from '@/src/components/StatusText
 
 type ResponseFilter = 'semua' | 'belum' | 'sudah';
 
-export function KepalaKanwilResponseView() {
+interface KepalaKanwilResponseViewProps {
+  focusedSubmissionId?: string | null;
+  onClearFocusedSubmission?: () => void;
+}
+
+export function KepalaKanwilResponseView({
+  focusedSubmissionId,
+  onClearFocusedSubmission,
+}: KepalaKanwilResponseViewProps = {}) {
   const {
     authReady,
     user,
@@ -60,6 +75,23 @@ export function KepalaKanwilResponseView() {
   const [typeFilter, setTypeFilter] = useState<'semua' | SubmissionType>('semua');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (focusedSubmissionId) {
+      setTargetScope('semua');
+      setResponseFilter('semua');
+      setTypeFilter('semua');
+      setSearchQuery('');
+      setSelectedId(focusedSubmissionId);
+      onClearFocusedSubmission?.();
+    }
+  }, [focusedSubmissionId, onClearFocusedSubmission]);
 
   // Thread & compose state for selected submission
   const [responses, setResponses] = useState<SubmissionResponse[]>([]);
@@ -149,6 +181,23 @@ export function KepalaKanwilResponseView() {
     };
   }, [scopedItems]);
 
+  const slaAlerts = useMemo(() => {
+    const pending: Array<{ item: Submission; sla: ReturnType<typeof getSubmissionSlaInfo> }> = [];
+    let overdueCount = 0;
+    let dueSoonCount = 0;
+
+    for (const item of scopedItems) {
+      const sla = getSubmissionSlaInfo(item, nowMs);
+      if (sla.needsFollowUp) {
+        pending.push({ item, sla });
+        if (sla.isOverdue) overdueCount += 1;
+        else if (sla.isDueSoon) dueSoonCount += 1;
+      }
+    }
+    pending.sort((a, b) => a.sla.remainingMs - b.sla.remainingMs);
+    return { pending, overdueCount, dueSoonCount };
+  }, [nowMs, scopedItems]);
+
   const filteredItems = useMemo(() => {
     const qLower = searchQuery.trim().toLowerCase();
     return scopedItems.filter((item) => {
@@ -156,7 +205,8 @@ export function KepalaKanwilResponseView() {
       if (responseFilter === 'sudah' && !item.hasOfficialResponse) return false;
       if (typeFilter !== 'semua' && item.type !== typeFilter) return false;
       if (qLower) {
-        const hay = `${item.ticketCode} ${item.title} ${item.description} ${item.senderDisplayName} ${item.senderUnit} ${item.category}`.toLowerCase();
+        const normalizedTarget = normalizeTargetLeadership(item.targetLeadership);
+        const hay = `${item.ticketCode} ${item.title} ${item.description} ${item.senderDisplayName} ${item.senderUnit} ${item.category} ${normalizedTarget} ${item.handledByRole}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
@@ -199,10 +249,15 @@ export function KepalaKanwilResponseView() {
     );
     setNextHandler(
       selectedSubmission.handledByRole === 'Belum Ditentukan'
-        ? 'Kepala Kanwil'
+        ? targetLeadershipToHandledByRole(selectedSubmission.targetLeadership)
         : selectedSubmission.handledByRole
     );
-  }, [selectedSubmission?.id, selectedSubmission?.status, selectedSubmission?.handledByRole]);
+  }, [
+    selectedSubmission?.id,
+    selectedSubmission?.status,
+    selectedSubmission?.handledByRole,
+    selectedSubmission?.targetLeadership,
+  ]);
 
   // Load responses for selected submission
   useEffect(() => {
@@ -411,9 +466,74 @@ export function KepalaKanwilResponseView() {
         </h1>
         <p className="text-sm text-slate-600">
           Menampilkan keluhan, saran, dan masukan dari pegawai yang ditujukan kepada Kepala Kanwil
-          untuk ditelaah dan dikirimkan tanggapan resmi.
+          untuk ditelaah dan dikirimkan tanggapan resmi paling lambat {RESPONSE_SLA_DAYS} hari.
         </p>
       </div>
+
+      {/* 3-Day SLA Notification Banner */}
+      {slaAlerts.pending.length > 0 && (
+        <div
+          className={`rounded-xl border p-4 space-y-2.5 ${
+            slaAlerts.overdueCount > 0
+              ? 'bg-red-50/80 border-red-200'
+              : 'bg-amber-50/80 border-amber-200'
+          }`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-start gap-2.5 text-xs">
+              {slaAlerts.overdueCount > 0 ? (
+                <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+              ) : (
+                <Bell className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              )}
+              <div>
+                <div
+                  className={`font-semibold ${
+                    slaAlerts.overdueCount > 0 ? 'text-red-900' : 'text-amber-950'
+                  }`}
+                >
+                  Notifikasi Tindak Lanjut Tanggapan (Maks. {RESPONSE_SLA_DAYS} Hari)
+                </div>
+                <p className={slaAlerts.overdueCount > 0 ? 'text-red-800' : 'text-amber-900'}>
+                  {slaAlerts.pending.length} laporan perlu tanggapan resmi & tindak lanjut paling
+                  lambat {RESPONSE_SLA_DAYS} hari
+                  {slaAlerts.overdueCount > 0
+                    ? ` (${slaAlerts.overdueCount} sudah melewati batas 3 hari)`
+                    : ''}
+                  .
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setResponseFilter('belum')}
+              className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Fokus Belum Ditanggapi ({stats.pendingResponse})
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {slaAlerts.pending.slice(0, 3).map(({ item, sla }) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelectedId(item.id)}
+                className="inline-flex items-center gap-2 px-3 py-1 text-xs bg-white border border-slate-200 hover:border-[#0B2B5C] rounded-lg transition-colors cursor-pointer"
+              >
+                <span className="font-mono font-semibold text-[#0B2B5C]">{item.ticketCode}</span>
+                <span className="text-slate-700 truncate max-w-[180px]">{item.title}</span>
+                <span
+                  className={`font-medium shrink-0 ${
+                    sla.isOverdue ? 'text-red-700' : 'text-amber-800'
+                  }`}
+                >
+                  · {sla.shortLabel}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 3-Column Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -594,14 +714,28 @@ export function KepalaKanwilResponseView() {
                       ) : (
                         <User className="w-3 h-3 text-slate-400 shrink-0" />
                       )}
-                      <span className="truncate">{item.senderDisplayName}</span>
+                      <span className="truncate">
+                        {item.senderDisplayName} · {normalizeTargetLeadership(item.targetLeadership)}
+                      </span>
                     </span>
 
                     <div className="flex items-center gap-2 shrink-0">
                       {item.hasOfficialResponse ? (
                         <span className="text-emerald-700 font-medium">Sudah Ditanggapi</span>
                       ) : (
-                        <span className="text-amber-800 font-medium">Belum Ditanggapi</span>
+                        (() => {
+                          const sla = getSubmissionSlaInfo(item, nowMs);
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 font-medium ${
+                                sla.isOverdue ? 'text-red-700' : 'text-amber-800'
+                              }`}
+                            >
+                              <Clock className="w-3 h-3 shrink-0" />
+                              {sla.shortLabel}
+                            </span>
+                          );
+                        })()
                       )}
                       <span aria-hidden="true" className="text-slate-300">
                         ·
@@ -639,7 +773,7 @@ export function KepalaKanwilResponseView() {
                 </h2>
 
                 <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {selectedSubmission.isAnonymous ? (
                       <EyeOff className="w-4 h-4 text-slate-400" />
                     ) : (
@@ -650,6 +784,12 @@ export function KepalaKanwilResponseView() {
                         {selectedSubmission.senderDisplayName}
                       </strong>{' '}
                       · {selectedSubmission.senderUnit}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300">
+                      ·
+                    </span>
+                    <span className="font-medium text-[#0B2B5C]">
+                      Ditujukan ke: {normalizeTargetLeadership(selectedSubmission.targetLeadership)}
                     </span>
                   </div>
                   <span className="font-mono tabular-nums text-slate-500">

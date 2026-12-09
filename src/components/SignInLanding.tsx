@@ -3,8 +3,10 @@ import { Building2, Lock, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
 import {
   FIELD_LIMITS,
+  JABATAN_OPTIONS,
   KANWIL_UNITS,
   isValidUsernameOrEmailInput,
+  type Jabatan,
   type KanwilUnit,
 } from '@/src/lib/schema';
 
@@ -20,6 +22,7 @@ export function SignInLanding() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [unit, setUnit] = useState<KanwilUnit>('Bagian Umum');
+  const [jabatan, setJabatan] = useState<Jabatan>('Pelaksana');
   const [nip, setNip] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -80,6 +83,7 @@ export function SignInLanding() {
           password,
           displayName: cleanName,
           unit,
+          jabatan,
           nip: cleanNip,
         });
       } catch (err) {
@@ -278,21 +282,42 @@ export function SignInLanding() {
 
                       <div>
                         <label
-                          htmlFor="auth-nip"
+                          htmlFor="auth-jabatan"
                           className="block text-xs font-medium text-slate-700 mb-1"
                         >
-                          NIP (Opsional)
+                          Jabatan
                         </label>
-                        <input
-                          id="auth-nip"
-                          type="text"
-                          maxLength={FIELD_LIMITS.nipMax}
-                          value={nip}
-                          onChange={(e) => setNip(e.target.value)}
-                          placeholder="19900101..."
-                          className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
-                        />
+                        <select
+                          id="auth-jabatan"
+                          value={jabatan}
+                          onChange={(e) => setJabatan(e.target.value as Jabatan)}
+                          className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                        >
+                          {JABATAN_OPTIONS.map((j) => (
+                            <option key={j} value={j}>
+                              {j}
+                            </option>
+                          ))}
+                        </select>
                       </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="auth-nip"
+                        className="block text-xs font-medium text-slate-700 mb-1"
+                      >
+                        NIP (Opsional)
+                      </label>
+                      <input
+                        id="auth-nip"
+                        type="text"
+                        maxLength={FIELD_LIMITS.nipMax}
+                        value={nip}
+                        onChange={(e) => setNip(e.target.value)}
+                        placeholder="19900101..."
+                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                      />
                     </div>
                   </>
                 )}

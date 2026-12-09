@@ -1,24 +1,50 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
+  Bell,
   ChevronRight,
+  Clock,
   EyeOff,
   Inbox,
   Lock,
   MessageSquarePlus,
+  RefreshCw,
   Search,
+  UserCheck,
 } from 'lucide-react';
-import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
-import { useAuth } from '@/src/contexts/AuthContext';
-import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import { useAuth } from '@/src/contexts/AuthContext';
+import { db } from '@/src/lib/firebase';
+import {
+  AUTHORITY_ROLE_LABELS,
+  BOOTSTRAPPED_ADMIN_INTERNAL_EMAIL,
+  LEGACY_BOOTSTRAPPED_ADMIN_EMAIL,
   PRIORITY_LEVELS,
+  RESPONSE_SLA_DAYS,
+  REVIEWER_ROLE_LABELS,
   SUBMISSION_STATUSES,
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
   TARGET_LEADERSHIP_OPTIONS,
   formatShortDate,
+  getSubmissionSlaInfo,
+  normalizeTargetLeadership,
+  suggestedRoleForJabatanAndUnit,
+  type AuthorizedReviewer,
+  type EmployeeProfile,
   type PriorityLevel,
+  type ReviewerRole,
   type Submission,
   type SubmissionStatus,
   type SubmissionType,
@@ -29,33 +55,74 @@ import { SubmissionDetailPanel } from '@/src/components/SubmissionDetailPanel';
 
 interface LeadershipInboxViewProps {
   onOpenKepalaKanwilResponses?: () => void;
+  focusedSubmissionId?: string | null;
+  onClearFocusedSubmission?: () => void;
 }
 
 export function LeadershipInboxView({
   onOpenKepalaKanwilResponses,
+  focusedSubmissionId,
+  onClearFocusedSubmission,
 }: LeadershipInboxViewProps) {
   const {
     authReady,
     user,
+    profile,
     isAuthorizedReviewer,
+    hasLeadershipJabatanDashboard,
     isFullSubmissionReader,
     isUnitReviewer,
+    isKepalaKanwil,
+    isAdmin,
     reviewerUnitLabel,
     reviewerRoleLabel,
+    refreshAuthData,
   } = useAuth();
+  const activeUnitLabel = reviewerUnitLabel || profile?.unit || 'Bidang / Bagian';
+  const activeTargetLabel = normalizeTargetLeadership(activeUnitLabel);
   const [items, setItems] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const [checkingActivation, setCheckingActivation] = useState(false);
+
+  const [pendingUnitUsers, setPendingUnitUsers] = useState<
+    Array<{ employee: EmployeeProfile; suggestedRole: ReviewerRole }>
+  >([]);
+  const [activatingUid, setActivatingUid] = useState<string | null>(null);
+  const [activationNotice, setActivationNotice] = useState<string | null>(null);
 
   const [typeFilter, setTypeFilter] = useState<'semua' | SubmissionType>('semua');
   const [statusFilter, setStatusFilter] = useState<'Semua' | SubmissionStatus>('Semua');
   const [priorityFilter, setPriorityFilter] = useState<'Semua' | PriorityLevel>('Semua');
   const [unitFilter, setUnitFilter] = useState<'Semua' | TargetLeadership>('Semua');
+  const [unitSourceFilter, setUnitSourceFilter] = useState<'semua' | 'langsung' | 'disposisi'>('semua');
+  const [slaOnlyFilter, setSlaOnlyFilter] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!authReady || !user || !isAuthorizedReviewer) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (focusedSubmissionId) {
+      setSelectedId(focusedSubmissionId);
+      onClearFocusedSubmission?.();
+    }
+  }, [focusedSubmissionId, onClearFocusedSubmission]);
+
+  useEffect(() => {
+    if (!authReady || !user) return;
+    if (!isAuthorizedReviewer) {
+      setItems([]);
+      setSnapshotError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setSnapshotError(null);
 
     // Kepala Kanwil & Admin read ALL submissions
     if (isFullSubmissionReader) {
@@ -68,11 +135,13 @@ export function LeadershipInboxView({
             ...(d.data() as Omit<Submission, 'id'>),
           }));
           setItems(loaded);
+          setSnapshotError(null);
           setLoading(false);
         },
         (err) => {
+          console.error('Firestore submissions list error:', err);
+          setSnapshotError(err instanceof Error ? err.message : 'Gagal memuat daftar aspirasi.');
           setLoading(false);
-          handleFirestoreError(err, OperationType.LIST, 'submissions');
         }
       );
       return unsubscribe;
@@ -80,14 +149,22 @@ export function LeadershipInboxView({
 
     // Bidang / Bagian ONLY read submissions targeted or dispositioned to their unit
     if (isUnitReviewer && reviewerUnitLabel) {
-      let targetDocs: Submission[] = [];
+      const primaryTarget = normalizeTargetLeadership(reviewerUnitLabel);
+      const hasLegacyTarget = primaryTarget !== reviewerUnitLabel;
+
+      let primaryDocs: Submission[] = [];
+      let legacyDocs: Submission[] = [];
       let handledDocs: Submission[] = [];
-      let targetReady = false;
+      let primaryReady = false;
+      let legacyReady = !hasLegacyTarget;
       let handledReady = false;
 
       const mergeAndSet = () => {
         const mergedMap = new Map<string, Submission>();
-        for (const docItem of targetDocs) {
+        for (const docItem of primaryDocs) {
+          mergedMap.set(docItem.id, docItem);
+        }
+        for (const docItem of legacyDocs) {
           mergedMap.set(docItem.id, docItem);
         }
         for (const docItem of handledDocs) {
@@ -99,37 +176,64 @@ export function LeadershipInboxView({
           return tb - ta;
         });
         setItems(sorted);
-        if (targetReady && handledReady) {
+        if (primaryReady && legacyReady && handledReady) {
           setLoading(false);
         }
       };
 
-      const targetQ = query(
+      const primaryTargetQ = query(
         collection(db, 'submissions'),
-        where('targetLeadership', '==', reviewerUnitLabel),
-        limit(50)
+        where('targetLeadership', '==', primaryTarget),
+        limit(100)
       );
       const handledQ = query(
         collection(db, 'submissions'),
         where('handledByRole', '==', reviewerUnitLabel),
-        limit(50)
+        limit(100)
       );
 
-      const unsubTarget = onSnapshot(
-        targetQ,
+      const unsubPrimary = onSnapshot(
+        primaryTargetQ,
         (snap) => {
-          targetDocs = snap.docs.map((d) => ({
+          primaryDocs = snap.docs.map((d) => ({
             id: d.id,
             ...(d.data() as Omit<Submission, 'id'>),
           }));
-          targetReady = true;
+          primaryReady = true;
           mergeAndSet();
         },
         (err) => {
-          setLoading(false);
-          handleFirestoreError(err, OperationType.LIST, 'submissions(targetLeadership)');
+          console.error('Firestore unit target query error:', err);
+          setSnapshotError(
+            err instanceof Error ? err.message : 'Gagal memuat aspirasi tujuan unit.'
+          );
+          primaryReady = true;
+          mergeAndSet();
         }
       );
+
+      const unsubLegacy = hasLegacyTarget
+        ? onSnapshot(
+            query(
+              collection(db, 'submissions'),
+              where('targetLeadership', '==', reviewerUnitLabel),
+              limit(100)
+            ),
+            (snap) => {
+              legacyDocs = snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<Submission, 'id'>),
+              }));
+              legacyReady = true;
+              mergeAndSet();
+            },
+            (err) => {
+              console.error('Firestore unit legacy target query error:', err);
+              legacyReady = true;
+              mergeAndSet();
+            }
+          )
+        : () => {};
 
       const unsubHandled = onSnapshot(
         handledQ,
@@ -142,13 +246,18 @@ export function LeadershipInboxView({
           mergeAndSet();
         },
         (err) => {
-          setLoading(false);
-          handleFirestoreError(err, OperationType.LIST, 'submissions(handledByRole)');
+          console.error('Firestore unit handled query error:', err);
+          setSnapshotError(
+            err instanceof Error ? err.message : 'Gagal memuat aspirasi disposisi unit.'
+          );
+          handledReady = true;
+          mergeAndSet();
         }
       );
 
       return () => {
-        unsubTarget();
+        unsubPrimary();
+        unsubLegacy();
         unsubHandled();
       };
     }
@@ -164,6 +273,60 @@ export function LeadershipInboxView({
     user,
   ]);
 
+  // Listen for self-registered Kepala Bagian / Kepala Bidang / Kepala Kanwil awaiting Admin activation
+  useEffect(() => {
+    if (!authReady || !user || !isAdmin) {
+      setPendingUnitUsers([]);
+      return;
+    }
+
+    let employeesList: EmployeeProfile[] = [];
+    let reviewerUids = new Set<string>();
+
+    const recomputePending = () => {
+      const pending: Array<{ employee: EmployeeProfile; suggestedRole: ReviewerRole }> = [];
+      for (const emp of employeesList) {
+        const emailLower = emp.email.toLowerCase();
+        const isBootstrap =
+          emailLower === BOOTSTRAPPED_ADMIN_INTERNAL_EMAIL ||
+          emailLower === LEGACY_BOOTSTRAPPED_ADMIN_EMAIL;
+        if (isBootstrap || reviewerUids.has(emp.uid)) continue;
+        const suggested = suggestedRoleForJabatanAndUnit(emp.jabatan, emp.unit);
+        if (suggested) {
+          pending.push({ employee: emp, suggestedRole: suggested });
+        }
+      }
+      setPendingUnitUsers(pending);
+    };
+
+    const unsubUsers = onSnapshot(
+      query(collection(db, 'users'), limit(150)),
+      (snap) => {
+        employeesList = snap.docs.map((d) => d.data() as EmployeeProfile);
+        recomputePending();
+      },
+      (err) => {
+        console.error('Firestore pending users listener error:', err);
+      }
+    );
+
+    const unsubRevs = onSnapshot(
+      query(collection(db, 'authorized_reviewers'), limit(150)),
+      (snap) => {
+        reviewerUids = new Set(snap.docs.map((d) => d.id));
+        recomputePending();
+      },
+      (err) => {
+        console.error('Firestore pending reviewers listener error:', err);
+      }
+    );
+
+    return () => {
+      unsubUsers();
+      unsubRevs();
+    };
+  }, [authReady, isAdmin, user]);
+
   const analytics = useMemo(() => {
     let waiting = 0;
     let inProgress = 0;
@@ -178,11 +341,11 @@ export function LeadershipInboxView({
 
     const byTarget: Record<TargetLeadership, number> = {
       'Kepala Kanwil': 0,
-      'Bidang SKKI': 0,
-      'Bagian Umum': 0,
-      'Bidang PPA I': 0,
-      'Bidang PPA II': 0,
-      'Bidang PAPK': 0,
+      'Kepala Bagian Umum': 0,
+      'Kepala Bidang PPA I': 0,
+      'Kepala Bidang PPA II': 0,
+      'Kepala Bidang PAPK': 0,
+      'Kepala Bidang SKKI': 0,
     };
 
     const recentByType: Record<SubmissionType, Submission[]> = {
@@ -196,8 +359,9 @@ export function LeadershipInboxView({
       if (recentByType[item.type].length < 3) {
         recentByType[item.type].push(item);
       }
-      if (item.targetLeadership in byTarget) {
-        byTarget[item.targetLeadership] += 1;
+      const normalizedTarget = normalizeTargetLeadership(item.targetLeadership);
+      if (normalizedTarget in byTarget) {
+        byTarget[normalizedTarget] += 1;
       }
       if (item.status === 'Menunggu Telaah') {
         waiting += 1;
@@ -224,31 +388,68 @@ export function LeadershipInboxView({
     };
   }, [items]);
 
+  const slaAlerts = useMemo(() => {
+    const pending: Array<{ item: Submission; sla: ReturnType<typeof getSubmissionSlaInfo> }> = [];
+    let overdueCount = 0;
+    let dueSoonCount = 0;
+
+    for (const item of items) {
+      const sla = getSubmissionSlaInfo(item, nowMs);
+      if (sla.needsFollowUp) {
+        pending.push({ item, sla });
+        if (sla.isOverdue) overdueCount += 1;
+        else if (sla.isDueSoon) dueSoonCount += 1;
+      }
+    }
+
+    pending.sort((a, b) => a.sla.remainingMs - b.sla.remainingMs);
+    return {
+      pending,
+      overdueCount,
+      dueSoonCount,
+    };
+  }, [items, nowMs]);
+
   const filteredItems = useMemo(() => {
     const qLower = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
+      if (slaOnlyFilter && !getSubmissionSlaInfo(item, nowMs).needsFollowUp) return false;
       if (typeFilter !== 'semua' && item.type !== typeFilter) return false;
       if (statusFilter !== 'Semua' && item.status !== statusFilter) return false;
       if (priorityFilter !== 'Semua' && item.priority !== priorityFilter) return false;
       if (isFullSubmissionReader && unitFilter !== 'Semua') {
-        const matchesHandled = item.handledByRole === unitFilter;
-        const matchesTarget = item.targetLeadership === unitFilter;
+        const matchesHandled =
+          item.handledByRole !== 'Belum Ditentukan' &&
+          item.handledByRole !== 'Administrator' &&
+          normalizeTargetLeadership(item.handledByRole) === unitFilter;
+        const matchesTarget = normalizeTargetLeadership(item.targetLeadership) === unitFilter;
         if (!matchesHandled && !matchesTarget) return false;
       }
+      if (isUnitReviewer && unitSourceFilter !== 'semua') {
+        const isDirect = normalizeTargetLeadership(item.targetLeadership) === activeTargetLabel;
+        if (unitSourceFilter === 'langsung' && !isDirect) return false;
+        if (unitSourceFilter === 'disposisi' && isDirect) return false;
+      }
       if (qLower) {
-        const hay = `${item.ticketCode} ${item.title} ${item.description} ${item.senderDisplayName} ${item.senderUnit} ${item.category}`.toLowerCase();
+        const normalizedTarget = normalizeTargetLeadership(item.targetLeadership);
+        const hay = `${item.ticketCode} ${item.title} ${item.description} ${item.senderDisplayName} ${item.senderUnit} ${item.category} ${normalizedTarget} ${item.handledByRole}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
     });
   }, [
+    activeTargetLabel,
     isFullSubmissionReader,
+    isUnitReviewer,
     items,
+    nowMs,
     priorityFilter,
     searchQuery,
+    slaOnlyFilter,
     statusFilter,
     typeFilter,
     unitFilter,
+    unitSourceFilter,
   ]);
 
   const selectedSubmission = useMemo(
@@ -256,14 +457,14 @@ export function LeadershipInboxView({
     [items, selectedId]
   );
 
-  if (!isAuthorizedReviewer) {
+  if (!isAuthorizedReviewer && !hasLeadershipJabatanDashboard) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-10 text-center max-w-xl mx-auto space-y-3">
         <Lock className="w-8 h-8 text-slate-400 mx-auto" />
         <h2 className="font-display text-lg font-semibold text-slate-900">Akses Dibatasi</h2>
         <p className="text-sm text-slate-600">
-          Dashboard penelaahan hanya dapat dibuka oleh Kepala Kanwil, Admin, serta Bidang atau
-          Bagian terkait sesuai tujuan laporan pegawai.
+          Dashboard penelaahan hanya dapat dibuka oleh Kepala Kanwil, Admin, serta Kepala Bidang
+          atau Kepala Bagian terkait sesuai tujuan laporan pegawai.
         </p>
       </div>
     );
@@ -281,10 +482,12 @@ export function LeadershipInboxView({
   }
 
   const hasActiveFilter =
+    slaOnlyFilter ||
     typeFilter !== 'semua' ||
     statusFilter !== 'Semua' ||
     priorityFilter !== 'Semua' ||
     unitFilter !== 'Semua' ||
+    unitSourceFilter !== 'semua' ||
     searchQuery.trim().length > 0;
 
   return (
@@ -296,18 +499,18 @@ export function LeadershipInboxView({
             <span>
               {isFullSubmissionReader
                 ? `Dashboard Pimpinan & Admin · Peran Aktif: ${reviewerRoleLabel}`
-                : `Dashboard Unit (${reviewerUnitLabel}) · Hanya Laporan Sesuai Pilihan Pegawai`}
+                : `${profile?.jabatan || 'Pimpinan Unit'} (${activeUnitLabel}) · Tujuan: ${activeTargetLabel}`}
             </span>
           </div>
           <h1 className="font-display text-2xl font-bold text-slate-900">
             {isFullSubmissionReader
-              ? 'Dashboard Keluhan, Saran & Masukan'
-              : `Dashboard Aspirasi ${reviewerUnitLabel}`}
+              ? 'Dashboard Aspirasi · Kepala Kanwil & Admin'
+              : `Dashboard Aspirasi · ${activeUnitLabel}`}
           </h1>
           <p className="text-sm text-slate-600">
             {isFullSubmissionReader
-              ? 'Kepala Kanwil dan Admin dapat memantau seluruh keluhan, saran, dan masukan pegawai, melakukan disposisi unit, serta mengirim tanggapan resmi.'
-              : `Menampilkan khusus keluhan, saran, dan masukan yang ditujukan atau didisposisikan pegawai kepada ${reviewerUnitLabel}.`}
+              ? 'Kepala Kanwil dan Admin dapat memantau seluruh keluhan, saran, dan masukan pegawai sesuai pilihan Ditujukan Kepada, melakukan disposisi unit, serta mengirim dan mengubah tanggapan resmi.'
+              : `Menampilkan keluhan, saran, dan masukan dari pelaksana/pegawai yang ditujukan kepada ${activeTargetLabel} (atau didisposisikan ke ${activeUnitLabel}).`}
           </p>
         </div>
 
@@ -326,10 +529,12 @@ export function LeadershipInboxView({
             <button
               type="button"
               onClick={() => {
+                setSlaOnlyFilter(false);
                 setTypeFilter('semua');
                 setStatusFilter('Semua');
                 setPriorityFilter('Semua');
                 setUnitFilter('Semua');
+                setUnitSourceFilter('semua');
                 setSearchQuery('');
               }}
               className="px-3.5 py-2 text-xs font-medium text-[#0B2B5C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
@@ -339,6 +544,218 @@ export function LeadershipInboxView({
           )}
         </div>
       </div>
+
+      {/* Admin Quick Activation Banner for Self-Registered Kepala Bagian / Kepala Bidang */}
+      {isAdmin && pendingUnitUsers.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-4 space-y-2.5">
+          <div className="flex items-start gap-3">
+            <div className="p-2 rounded-lg bg-amber-100 text-amber-800 shrink-0">
+              <UserCheck className="w-4 h-4" />
+            </div>
+            <div className="space-y-1 text-xs flex-1">
+              <div className="font-semibold text-amber-950">
+                Akun Pimpinan Menunggu Aktivasi Dashboard Aspirasi ({pendingUnitUsers.length})
+              </div>
+              <p className="text-amber-900 leading-relaxed">
+                Akun berikut mendaftar sebagai Kepala Bagian, Kepala Bidang, atau Kepala Kanwil.
+                Aktifkan kewenangannya agar aspirasi yang ditujukan kepada unit mereka langsung
+                tampil di Dashboard Aspirasi:
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1.5">
+                {pendingUnitUsers.map(({ employee, suggestedRole }) => (
+                  <button
+                    key={employee.uid}
+                    type="button"
+                    disabled={activatingUid === employee.uid}
+                    onClick={async () => {
+                      if (!user) return;
+                      setActivatingUid(employee.uid);
+                      setActivationNotice(null);
+                      try {
+                        await setDoc(doc(db, 'authorized_reviewers', employee.uid), {
+                          uid: employee.uid,
+                          email: employee.email.toLowerCase(),
+                          displayName: employee.displayName,
+                          role: suggestedRole,
+                          unitLabel: REVIEWER_ROLE_LABELS[suggestedRole],
+                          inviteId: '',
+                          assignedBy: user.uid,
+                          assignedAt: serverTimestamp(),
+                        });
+                        setActivationNotice(
+                          `Kewenangan ${employee.displayName} (${AUTHORITY_ROLE_LABELS[suggestedRole]}) berhasil diaktifkan.`
+                        );
+                      } catch (err) {
+                        setSnapshotError(
+                          err instanceof Error ? err.message : 'Gagal mengaktifkan kewenangan akun.'
+                        );
+                      } finally {
+                        setActivatingUid(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] hover:bg-[#092249] disabled:opacity-60 rounded-lg cursor-pointer"
+                  >
+                    <span>
+                      {activatingUid === employee.uid
+                        ? 'Mengaktifkan...'
+                        : `Aktifkan ${employee.displayName} → ${AUTHORITY_ROLE_LABELS[suggestedRole]}`}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activationNotice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+          {activationNotice}
+        </div>
+      )}
+
+      {snapshotError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 flex items-center justify-between gap-3">
+          <span>Kendala memuat data aspirasi: {snapshotError}</span>
+          <button
+            type="button"
+            onClick={() => void refreshAuthData()}
+            className="px-2.5 py-1 text-[11px] font-semibold bg-white border border-red-200 rounded-md hover:bg-red-100 cursor-pointer shrink-0"
+          >
+            Muat Ulang
+          </button>
+        </div>
+      )}
+
+      {/* Pending Unit Authorization Notice for Self-Registered Kepala Bidang / Kepala Bagian / Kepala Kanwil */}
+      {!isAuthorizedReviewer && hasLeadershipJabatanDashboard ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-5 flex items-start gap-3.5">
+          <div className="p-2 rounded-lg bg-amber-100 text-amber-800 shrink-0">
+            <Lock className="w-4 h-4" />
+          </div>
+          <div className="space-y-2.5 text-xs">
+            <div className="font-semibold text-amber-950 text-sm">
+              Menunggu Aktivasi Kewenangan ({activeUnitLabel})
+            </div>
+            <p className="text-amber-900 leading-relaxed">
+              Akun Anda tercatat dengan jabatan <strong>{profile?.jabatan}</strong> pada unit{' '}
+              <strong>{activeUnitLabel}</strong>. Untuk menjaga kerahasiaan aspirasi pegawai, daftar
+              keluhan, saran, dan masukan yang ditujukan kepada <strong>{activeTargetLabel}</strong>{' '}
+              akan masuk otomatis ke Dashboard Aspirasi ini setelah Admin atau Kepala Kanwil
+              mengaktifkan kewenangan akun Anda melalui menu{' '}
+              <strong>Pengaturan User & Password</strong> atau tombol aktivasi di Dashboard Admin.
+            </p>
+            <button
+              type="button"
+              disabled={checkingActivation}
+              onClick={async () => {
+                setCheckingActivation(true);
+                try {
+                  await refreshAuthData();
+                } finally {
+                  setCheckingActivation(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B2B5C] bg-white border border-amber-300 hover:bg-amber-100/60 disabled:opacity-60 rounded-lg cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingActivation ? 'animate-spin' : ''}`} />
+              <span>{checkingActivation ? 'Memeriksa...' : 'Periksa Status Aktivasi'}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+
+      {/* 3-Day Follow-up SLA Notification Banner */}
+      {slaAlerts.pending.length > 0 && (
+        <div
+          className={`rounded-xl border p-4 space-y-3 ${
+            slaAlerts.overdueCount > 0
+              ? 'bg-red-50/80 border-red-200'
+              : 'bg-amber-50/80 border-amber-200'
+          }`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className={`p-2 rounded-lg shrink-0 ${
+                  slaAlerts.overdueCount > 0
+                    ? 'bg-red-100 text-red-700'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {slaAlerts.overdueCount > 0 ? (
+                  <AlertTriangle className="w-4 h-4" />
+                ) : (
+                  <Bell className="w-4 h-4" />
+                )}
+              </div>
+              <div className="space-y-0.5 text-xs">
+                <div
+                  className={`font-semibold ${
+                    slaAlerts.overdueCount > 0 ? 'text-red-900' : 'text-amber-950'
+                  }`}
+                >
+                  Notifikasi Tindak Lanjut Tanggapan (Paling Lambat {RESPONSE_SLA_DAYS} Hari)
+                </div>
+                <p
+                  className={
+                    slaAlerts.overdueCount > 0 ? 'text-red-800' : 'text-amber-900'
+                  }
+                >
+                  Terdapat <strong>{slaAlerts.pending.length} laporan</strong> menunggu tanggapan
+                  resmi dan tindak lanjut
+                  {slaAlerts.overdueCount > 0
+                    ? ` (${slaAlerts.overdueCount} melewati batas ${RESPONSE_SLA_DAYS} hari)`
+                    : slaAlerts.dueSoonCount > 0
+                      ? ` (${slaAlerts.dueSoonCount} tersisa kurang dari 24 jam)`
+                      : ''}
+                  . Harap ditindaklanjuti paling lambat {RESPONSE_SLA_DAYS} hari sejak laporan masuk.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSlaOnlyFilter((prev) => !prev)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                slaOnlyFilter
+                  ? 'bg-[#0B2B5C] text-white border-[#0B2B5C]'
+                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {slaOnlyFilter
+                ? 'Menampilkan Antrean 3 Hari (Klik Reset)'
+                : `Saring Perlu Tindak Lanjut (${slaAlerts.pending.length})`}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {slaAlerts.pending.slice(0, 3).map(({ item, sla }) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelectedId(item.id)}
+                className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-white border border-slate-200 hover:border-[#0B2B5C] rounded-lg text-left transition-colors cursor-pointer"
+              >
+                <span className="font-mono font-semibold text-[#0B2B5C]">{item.ticketCode}</span>
+                <span className="text-slate-700 truncate max-w-[180px]">{item.title}</span>
+                <span
+                  className={`font-medium shrink-0 ${
+                    sla.isOverdue
+                      ? 'text-red-700'
+                      : sla.isDueSoon
+                        ? 'text-amber-800'
+                        : 'text-slate-500'
+                  }`}
+                >
+                  · {sla.shortLabel}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 4-Column Executive KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -441,7 +858,8 @@ export function LeadershipInboxView({
                         </div>
                         <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                           <span className="truncate">
-                            {entry.senderDisplayName} · {entry.targetLeadership}
+                            {entry.senderDisplayName} ·{' '}
+                            {normalizeTargetLeadership(entry.targetLeadership)}
                           </span>
                           <span className="font-mono tabular-nums shrink-0">
                             {formatShortDate(entry.createdAt)}
@@ -572,6 +990,52 @@ export function LeadershipInboxView({
                 ))}
               </select>
             )}
+
+            {isKepalaKanwil && (
+              <button
+                type="button"
+                onClick={() =>
+                  setUnitFilter((prev) => (prev === 'Kepala Kanwil' ? 'Semua' : 'Kepala Kanwil'))
+                }
+                className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                  unitFilter === 'Kepala Kanwil'
+                    ? 'bg-[#0B2B5C] text-white border-[#0B2B5C]'
+                    : 'bg-white text-[#0B2B5C] border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {unitFilter === 'Kepala Kanwil'
+                  ? 'Ditujukan ke Kepala Kanwil (Klik: Semua)'
+                  : `Fokus ke Kepala Kanwil (${analytics.byTarget['Kepala Kanwil']})`}
+              </button>
+            )}
+
+            {isUnitReviewer && (
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                {(
+                  [
+                    { id: 'semua', label: 'Semua Masuk' },
+                    { id: 'langsung', label: `Ditujukan ke ${activeTargetLabel}` },
+                    { id: 'disposisi', label: 'Disposisi' },
+                  ] as const
+                ).map((tab) => {
+                  const active = unitSourceFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setUnitSourceFilter(tab.id)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="relative w-full lg:w-72">
@@ -608,12 +1072,12 @@ export function LeadershipInboxView({
           <h2 className="font-display text-base font-semibold text-slate-900">
             {isFullSubmissionReader
               ? 'Belum Ada Keluhan, Saran, atau Masukan'
-              : `Belum Ada Laporan untuk ${reviewerUnitLabel}`}
+              : `Belum Ada Laporan untuk ${activeTargetLabel}`}
           </h2>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
             {isFullSubmissionReader
               ? 'Saat pegawai mengirim keluhan, saran, atau masukan, seluruh data akan tampil langsung di dashboard ini.'
-              : `Belum ada keluhan atau masukan pegawai yang ditujukan kepada ${reviewerUnitLabel}.`}
+              : `Saat pelaksana atau pegawai memilih Ditujukan Kepada ${activeTargetLabel}, aspirasinya akan langsung masuk ke dashboard ini.`}
           </p>
         </div>
       ) : filteredItems.length === 0 ? (
@@ -666,9 +1130,19 @@ export function LeadershipInboxView({
                       </div>
                     </td>
                     <td className="py-3.5 px-4 align-top whitespace-nowrap text-xs text-slate-700">
-                      <div className="font-medium text-slate-800">{item.targetLeadership}</div>
-                      <div className="text-slate-400 mt-0.5 truncate max-w-[180px]">
-                        Penangan: {item.handledByRole}
+                      <div className="font-medium text-slate-800">
+                        {normalizeTargetLeadership(item.targetLeadership)}
+                      </div>
+                      <div className="text-slate-500 mt-0.5 truncate max-w-[200px]">
+                        {item.handledByRole === 'Belum Ditentukan'
+                          ? isUnitReviewer
+                            ? 'Terkirim langsung ke unit'
+                            : 'Menunggu telaah unit tujuan'
+                          : isUnitReviewer &&
+                              normalizeTargetLeadership(item.targetLeadership) !==
+                                normalizeTargetLeadership(activeUnitLabel)
+                            ? `Disposisi ke ${item.handledByRole}`
+                            : `Penangan: ${item.handledByRole}`}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 align-top whitespace-nowrap">
@@ -683,6 +1157,24 @@ export function LeadershipInboxView({
                       >
                         {item.hasOfficialResponse ? 'Sudah Ditanggapi Resmi' : 'Belum Ditanggapi'}
                       </div>
+                      {(() => {
+                        const sla = getSubmissionSlaInfo(item, nowMs);
+                        if (!sla.needsFollowUp) return null;
+                        return (
+                          <div
+                            className={`mt-1 inline-flex items-center gap-1 text-[11px] font-medium ${
+                              sla.isOverdue
+                                ? 'text-red-700'
+                                : sla.isDueSoon
+                                  ? 'text-amber-800'
+                                  : 'text-slate-500'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>{sla.shortLabel}</span>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
                       <button
@@ -703,6 +1195,8 @@ export function LeadershipInboxView({
             </table>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { EyeOff, FileText, Plus, Search, User } from 'lucide-react';
+import { Clock, EyeOff, FileText, Plus, Search, User } from 'lucide-react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   SUBMISSION_STATUSES,
   formatShortDate,
+  getSubmissionSlaInfo,
+  normalizeTargetLeadership,
   type Submission,
   type SubmissionStatus,
 } from '@/src/lib/schema';
@@ -64,7 +66,8 @@ export function MySubmissionsView({ onCreateNew }: MySubmissionsViewProps) {
     return items.filter((item) => {
       if (statusFilter !== 'Semua' && item.status !== statusFilter) return false;
       if (qLower) {
-        const hay = `${item.ticketCode} ${item.title} ${item.category}`.toLowerCase();
+        const normalizedTarget = normalizeTargetLeadership(item.targetLeadership);
+        const hay = `${item.ticketCode} ${item.title} ${item.category} ${normalizedTarget} ${item.handledByRole}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
@@ -191,7 +194,7 @@ export function MySubmissionsView({ onCreateNew }: MySubmissionsViewProps) {
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                   <th className="py-3 px-4 whitespace-nowrap">Tiket & Tanggal</th>
                   <th className="py-3 px-4">Perihal & Kategori</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Unit Penangan</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Ditujukan Kepada</th>
                   <th className="py-3 px-4 whitespace-nowrap">Urgensi</th>
                   <th className="py-3 px-4 whitespace-nowrap">Status</th>
                 </tr>
@@ -240,15 +243,38 @@ export function MySubmissionsView({ onCreateNew }: MySubmissionsViewProps) {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 align-top whitespace-nowrap text-xs text-slate-700">
-                      {item.handledByRole === 'Belum Ditentukan'
-                        ? item.targetLeadership
-                        : item.handledByRole}
+                      <div className="font-medium text-slate-900">
+                        {normalizeTargetLeadership(item.targetLeadership)}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {item.handledByRole === 'Belum Ditentukan'
+                          ? 'Terkirim ke tujuan · Menunggu telaah'
+                          : `Penangan: ${item.handledByRole}`}
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 align-top whitespace-nowrap">
                       <PriorityText priority={item.priority} />
                     </td>
                     <td className="py-3.5 px-4 align-top whitespace-nowrap">
                       <StatusLabel status={item.status} />
+                      {(() => {
+                        const sla = getSubmissionSlaInfo(item);
+                        if (!sla.needsFollowUp) return null;
+                        return (
+                          <div
+                            className={`mt-1 inline-flex items-center gap-1 text-[11px] font-medium ${
+                              sla.isOverdue
+                                ? 'text-red-700'
+                                : sla.isDueSoon
+                                  ? 'text-amber-800'
+                                  : 'text-slate-500'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>{sla.shortLabel}</span>
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))}

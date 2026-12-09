@@ -49,6 +49,7 @@ import {
   type AuthorityRole,
   type AuthorizedReviewer,
   type EmployeeProfile,
+  type Jabatan,
   type KanwilUnit,
   type ResponseRoleLabel,
   type ReviewerRole,
@@ -65,6 +66,8 @@ interface AuthContextValue {
   isFullSubmissionReader: boolean;
   isUnitReviewer: boolean;
   isAuthorizedReviewer: boolean;
+  hasUnitJabatanDashboard: boolean;
+  hasLeadershipJabatanDashboard: boolean;
   isKepalaKanwil: boolean;
   isAdmin: boolean;
   reviewerUnitLabel: string | null;
@@ -76,6 +79,7 @@ interface AuthContextValue {
     password: string;
     displayName: string;
     unit: KanwilUnit;
+    jabatan: Jabatan;
     nip: string;
   }) => Promise<void>;
   sendPasswordReset: (usernameOrEmail: string) => Promise<void>;
@@ -87,7 +91,12 @@ interface AuthContextValue {
     forceFreshAlias?: boolean;
   }) => Promise<{ created: boolean; uid?: string; authEmail?: string; note?: string }>;
   signOut: () => Promise<void>;
-  saveProfile: (input: { displayName: string; unit: KanwilUnit; nip: string }) => Promise<void>;
+  saveProfile: (input: {
+    displayName: string;
+    unit: KanwilUnit;
+    jabatan: Jabatan;
+    nip: string;
+  }) => Promise<void>;
   refreshAuthData: () => Promise<void>;
 }
 
@@ -254,6 +263,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             displayName: adminDisplayName.slice(0, 120),
             email: emailLower,
             unit: 'Kepala Kanwil',
+            jabatan: 'Kepala Kanwil',
             nip: '',
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -320,6 +330,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             displayName: string;
             role: AuthorityRole;
             unit?: KanwilUnit;
+            jabatan?: Jabatan;
             nip?: string;
             createdBy: string;
           };
@@ -331,6 +342,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 firebaseUser.displayName || inviteData.displayName || 'Pegawai Kanwil DJPb Riau',
               email: emailLower,
               unit: inviteData.unit,
+              ...(inviteData.jabatan ? { jabatan: inviteData.jabatan } : {}),
               nip: inviteData.nip || '',
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
@@ -372,7 +384,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // 4. Fallback: check pending self-registration unit/NIP saved during Daftar Akun
+      // 4. Fallback: check pending self-registration unit/jabatan/NIP saved during Daftar Akun
       if (!currentProfile && emailLower) {
         try {
           const rawPending = window.localStorage.getItem(`sikap_pending_profile_${emailLower}`);
@@ -380,6 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             const parsed = JSON.parse(rawPending) as {
               displayName?: string;
               unit?: KanwilUnit;
+              jabatan?: Jabatan;
               nip?: string;
             };
             if (parsed.unit) {
@@ -389,6 +402,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   firebaseUser.displayName || parsed.displayName || 'Pegawai Kanwil DJPb Riau',
                 email: emailLower,
                 unit: parsed.unit,
+                ...(parsed.jabatan ? { jabatan: parsed.jabatan } : {}),
                 nip: parsed.nip || '',
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
@@ -606,6 +620,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: string;
       displayName: string;
       unit: KanwilUnit;
+      jabatan: Jabatan;
       nip: string;
     }) => {
       setAuthError(null);
@@ -646,7 +661,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           window.localStorage.setItem(
             `sikap_pending_profile_${usedAuthEmail}`,
-            JSON.stringify({ displayName: cleanName, unit: input.unit, nip: cleanNip })
+            JSON.stringify({
+              displayName: cleanName,
+              unit: input.unit,
+              jabatan: input.jabatan,
+              nip: cleanNip,
+            })
           );
         } catch {
           // Ignore storage unavailability
@@ -741,8 +761,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             displayName: cleanName || 'Pegawai Kanwil DJPb Riau',
             email: usedAuthEmail,
             unit: input.unit,
+            jabatan: input.jabatan,
             nip: cleanNip,
             createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else if (input.jabatan && (existingSnap.data() as EmployeeProfile).jabatan !== input.jabatan) {
+          await updateDoc(profileRef, {
+            jabatan: input.jabatan,
             updatedAt: serverTimestamp(),
           });
         }
@@ -963,7 +989,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const saveProfile = useCallback(
-    async (input: { displayName: string; unit: KanwilUnit; nip: string }) => {
+    async (input: { displayName: string; unit: KanwilUnit; jabatan: Jabatan; nip: string }) => {
       if (!user || !user.email) {
         throw new Error('Sesi pengguna tidak ditemukan.');
       }
@@ -977,6 +1003,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await updateDoc(profileRef, {
             displayName: cleanName,
             unit: input.unit,
+            jabatan: input.jabatan,
             nip: cleanNip,
             updatedAt: serverTimestamp(),
           });
@@ -990,6 +1017,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             displayName: cleanName,
             email: user.email.toLowerCase(),
             unit: input.unit,
+            jabatan: input.jabatan,
             nip: cleanNip,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -1034,6 +1062,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isAuthorizedReviewer = isFullSubmissionReader || isUnitReviewer;
 
+  const hasUnitJabatanDashboard = Boolean(
+    user &&
+      (profile?.jabatan === 'Kepala Bidang' || profile?.jabatan === 'Kepala Bagian')
+  );
+
+  const hasLeadershipJabatanDashboard = Boolean(
+    user &&
+      (hasUnitJabatanDashboard || profile?.jabatan === 'Kepala Kanwil')
+  );
+
   const isKepalaKanwil = Boolean(user && reviewerRecord?.role === 'kepala_kanwil');
 
   const isAdmin = Boolean(
@@ -1043,7 +1081,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         reviewerRecord?.role === 'kepala_kanwil')
   );
 
-  const reviewerUnitLabel = reviewerRecord ? reviewerRecord.unitLabel : null;
+  const reviewerUnitLabel = reviewerRecord
+    ? REVIEWER_ROLE_LABELS[reviewerRecord.role] || reviewerRecord.unitLabel
+    : null;
 
   const reviewerRoleLabel: ResponseRoleLabel =
     reviewerRecord && reviewerRecord.role !== 'admin'
@@ -1067,6 +1107,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isFullSubmissionReader,
         isUnitReviewer,
         isAuthorizedReviewer,
+        hasUnitJabatanDashboard,
+        hasLeadershipJabatanDashboard,
         isKepalaKanwil,
         isAdmin,
         reviewerUnitLabel,
