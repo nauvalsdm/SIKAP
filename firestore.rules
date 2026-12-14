@@ -62,10 +62,95 @@ service cloud.firestore {
       return isBootstrappedAdmin() || (hasReviewerDoc() && reviewerRole() in ['admin', 'kepala_kanwil']);
     }
 
-    // Bidang / Bagian Reviewer: ONLY reads complaints addressed to or assigned to their own Bidang/Bagian
+    function isValidUnitReviewerRole(role) {
+      return role in [
+        'bidang_skki',
+        'bagian_umum',
+        'bidang_ppa_1',
+        'bidang_ppa_2',
+        'bidang_papk',
+        'kasubbag_kepegawaian',
+        'kasubbag_turt',
+        'kasubbag_keuangan',
+        'kasubbag_penilaian_kinerja',
+        'kasi_ppa_1a',
+        'kasi_ppa_1b',
+        'kasi_ppa_1c',
+        'kasi_ppa_2a',
+        'kasi_ppa_2b',
+        'kasi_ppa_2c',
+        'kasi_asplk',
+        'kasi_psap',
+        'kasi_psapd',
+        'kasi_kepatuhan_internal',
+        'kasi_spb',
+        'kasi_sta'
+      ];
+    }
+
+    function isValidReviewerRole(role) {
+      return role in ['admin', 'kepala_kanwil'] || isValidUnitReviewerRole(role);
+    }
+
+    function isValidLeaderOrUnitLabel(val) {
+      return val in [
+        'Kepala Kanwil',
+        'Administrator',
+        'Bidang SKKI',
+        'Bagian Umum',
+        'Bidang PPA I',
+        'Bidang PPA II',
+        'Bidang PAPK',
+        'Kasubbag Kepegawaian',
+        'Kasubbag TURT',
+        'Kasubbag Keuangan',
+        'Kasubbag Penilaian Kinerja',
+        'Kasi PPA IA',
+        'Kasi PPA IB',
+        'Kasi PPA IC',
+        'Kasi PPA IIA',
+        'Kasi PPA IIB',
+        'Kasi PPA IIC',
+        'Kasi ASPLK',
+        'Kasi PSAP',
+        'Kasi PSAPD',
+        'Kasi Kepatuhan Internal',
+        'Kasi SPB',
+        'Kasi STA'
+      ];
+    }
+
+    // Bidang / Bagian / Kasubbag / Kasi Reviewer: ONLY reads complaints addressed or dispositioned to their own scope
     function isUnitReviewer() {
-      return hasReviewerDoc() &&
-        reviewerRole() in ['bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk'];
+      return hasReviewerDoc() && isValidUnitReviewerRole(reviewerRole());
+    }
+
+    function matchesUnitLeadershipProfile(userData, role) {
+      return ('jabatan' in userData) && (userData.jabatan is string) && (
+        (role == 'kasubbag_kepegawaian' && userData.jabatan == 'Kasubbag Kepegawaian') ||
+        (role == 'kasubbag_turt' && userData.jabatan == 'Kasubbag TURT') ||
+        (role == 'kasubbag_keuangan' && userData.jabatan == 'Kasubbag Keuangan') ||
+        (role == 'kasubbag_penilaian_kinerja' && userData.jabatan == 'Kasubbag Penilaian Kinerja') ||
+        (role == 'kasi_ppa_1a' && userData.jabatan == 'Kasi PPA IA') ||
+        (role == 'kasi_ppa_1b' && userData.jabatan == 'Kasi PPA IB') ||
+        (role == 'kasi_ppa_1c' && userData.jabatan == 'Kasi PPA IC') ||
+        (role == 'kasi_ppa_2a' && userData.jabatan == 'Kasi PPA IIA') ||
+        (role == 'kasi_ppa_2b' && userData.jabatan == 'Kasi PPA IIB') ||
+        (role == 'kasi_ppa_2c' && userData.jabatan == 'Kasi PPA IIC') ||
+        (role == 'kasi_asplk' && userData.jabatan == 'Kasi ASPLK') ||
+        (role == 'kasi_psap' && userData.jabatan == 'Kasi PSAP') ||
+        (role == 'kasi_psapd' && userData.jabatan == 'Kasi PSAPD') ||
+        (role == 'kasi_kepatuhan_internal' && userData.jabatan == 'Kasi Kepatuhan Internal') ||
+        (role == 'kasi_spb' && userData.jabatan == 'Kasi SPB') ||
+        (role == 'kasi_sta' && userData.jabatan == 'Kasi STA') ||
+        (userData.jabatan in ['Kepala Bagian', 'Kepala Bidang', 'Kepala Subbagian', 'Kepala Seksi'] && (
+          (role == 'bagian_umum' && userData.unit == 'Bagian Umum') ||
+          (role == 'bidang_ppa_1' && userData.unit == 'Bidang PPA I') ||
+          (role == 'bidang_ppa_2' && userData.unit == 'Bidang PPA II') ||
+          (role == 'bidang_papk' && userData.unit == 'Bidang PAPK') ||
+          (role == 'bidang_skki' && userData.unit == 'Bidang SKKI')
+        ))
+      );
     }
 
     function matchesUnitTarget(subData) {
@@ -79,7 +164,13 @@ service cloud.firestore {
             'Kasubbag Keuangan',
             'Kasubbag Penilaian Kinerja'
           ] ||
-          subData.handledByRole == 'Bagian Umum'
+          subData.handledByRole in [
+            'Bagian Umum',
+            'Kasubbag Kepegawaian',
+            'Kasubbag TURT',
+            'Kasubbag Keuangan',
+            'Kasubbag Penilaian Kinerja'
+          ]
         )) ||
         (reviewerRole() == 'bidang_ppa_1' && (
           subData.targetLeadership in [
@@ -89,7 +180,12 @@ service cloud.firestore {
             'Kasi PPA IB',
             'Kasi PPA IC'
           ] ||
-          subData.handledByRole == 'Bidang PPA I'
+          subData.handledByRole in [
+            'Bidang PPA I',
+            'Kasi PPA IA',
+            'Kasi PPA IB',
+            'Kasi PPA IC'
+          ]
         )) ||
         (reviewerRole() == 'bidang_ppa_2' && (
           subData.targetLeadership in [
@@ -99,7 +195,12 @@ service cloud.firestore {
             'Kasi PPA IIB',
             'Kasi PPA IIC'
           ] ||
-          subData.handledByRole == 'Bidang PPA II'
+          subData.handledByRole in [
+            'Bidang PPA II',
+            'Kasi PPA IIA',
+            'Kasi PPA IIB',
+            'Kasi PPA IIC'
+          ]
         )) ||
         (reviewerRole() == 'bidang_papk' && (
           subData.targetLeadership in [
@@ -109,7 +210,12 @@ service cloud.firestore {
             'Kasi PSAP',
             'Kasi PSAPD'
           ] ||
-          subData.handledByRole == 'Bidang PAPK'
+          subData.handledByRole in [
+            'Bidang PAPK',
+            'Kasi ASPLK',
+            'Kasi PSAP',
+            'Kasi PSAPD'
+          ]
         )) ||
         (reviewerRole() == 'bidang_skki' && (
           subData.targetLeadership in [
@@ -119,8 +225,29 @@ service cloud.firestore {
             'Kasi SPB',
             'Kasi STA'
           ] ||
-          subData.handledByRole == 'Bidang SKKI'
-        ))
+          subData.handledByRole in [
+            'Bidang SKKI',
+            'Kasi Kepatuhan Internal',
+            'Kasi SPB',
+            'Kasi STA'
+          ]
+        )) ||
+        (reviewerRole() == 'kasubbag_kepegawaian' && (subData.targetLeadership == 'Kasubbag Kepegawaian' || subData.handledByRole == 'Kasubbag Kepegawaian')) ||
+        (reviewerRole() == 'kasubbag_turt' && (subData.targetLeadership == 'Kasubbag TURT' || subData.handledByRole == 'Kasubbag TURT')) ||
+        (reviewerRole() == 'kasubbag_keuangan' && (subData.targetLeadership == 'Kasubbag Keuangan' || subData.handledByRole == 'Kasubbag Keuangan')) ||
+        (reviewerRole() == 'kasubbag_penilaian_kinerja' && (subData.targetLeadership == 'Kasubbag Penilaian Kinerja' || subData.handledByRole == 'Kasubbag Penilaian Kinerja')) ||
+        (reviewerRole() == 'kasi_ppa_1a' && (subData.targetLeadership == 'Kasi PPA IA' || subData.handledByRole == 'Kasi PPA IA')) ||
+        (reviewerRole() == 'kasi_ppa_1b' && (subData.targetLeadership == 'Kasi PPA IB' || subData.handledByRole == 'Kasi PPA IB')) ||
+        (reviewerRole() == 'kasi_ppa_1c' && (subData.targetLeadership == 'Kasi PPA IC' || subData.handledByRole == 'Kasi PPA IC')) ||
+        (reviewerRole() == 'kasi_ppa_2a' && (subData.targetLeadership == 'Kasi PPA IIA' || subData.handledByRole == 'Kasi PPA IIA')) ||
+        (reviewerRole() == 'kasi_ppa_2b' && (subData.targetLeadership == 'Kasi PPA IIB' || subData.handledByRole == 'Kasi PPA IIB')) ||
+        (reviewerRole() == 'kasi_ppa_2c' && (subData.targetLeadership == 'Kasi PPA IIC' || subData.handledByRole == 'Kasi PPA IIC')) ||
+        (reviewerRole() == 'kasi_asplk' && (subData.targetLeadership == 'Kasi ASPLK' || subData.handledByRole == 'Kasi ASPLK')) ||
+        (reviewerRole() == 'kasi_psap' && (subData.targetLeadership == 'Kasi PSAP' || subData.handledByRole == 'Kasi PSAP')) ||
+        (reviewerRole() == 'kasi_psapd' && (subData.targetLeadership == 'Kasi PSAPD' || subData.handledByRole == 'Kasi PSAPD')) ||
+        (reviewerRole() == 'kasi_kepatuhan_internal' && (subData.targetLeadership == 'Kasi Kepatuhan Internal' || subData.handledByRole == 'Kasi Kepatuhan Internal')) ||
+        (reviewerRole() == 'kasi_spb' && (subData.targetLeadership == 'Kasi SPB' || subData.handledByRole == 'Kasi SPB')) ||
+        (reviewerRole() == 'kasi_sta' && (subData.targetLeadership == 'Kasi STA' || subData.handledByRole == 'Kasi STA'))
       );
     }
 
@@ -205,7 +332,7 @@ service cloud.firestore {
         isValidId(data.uid) &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
-        data.role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk'] &&
+        isValidReviewerRole(data.role) &&
         data.unitLabel is string && data.unitLabel.size() >= 3 && data.unitLabel.size() <= 80 &&
         data.inviteId is string && data.inviteId.size() <= 128 && data.inviteId.matches('^[a-zA-Z0-9_\\-]*$') &&
         isValidId(data.assignedBy) &&
@@ -217,7 +344,7 @@ service cloud.firestore {
         data.keys().hasOnly(['email', 'displayName', 'role', 'unit', 'jabatan', 'nip', 'createdBy', 'createdAt']) &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
-        data.role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk', 'pegawai'] &&
+        (isValidReviewerRole(data.role) || data.role == 'pegawai') &&
         data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
         (!('jabatan' in data) || isValidJabatan(data.jabatan)) &&
         data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
@@ -281,9 +408,7 @@ service cloud.firestore {
         (!('title' in data) || (data.title is string && data.title.size() <= 160)) &&
         data.description is string && data.description.size() >= 15 && data.description.size() <= 4000 &&
         data.status in ['Menunggu Telaah', 'Dalam Proses', 'Ditindaklanjuti', 'Selesai'] &&
-        data.handledByRole in [
-          'Belum Ditentukan', 'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
-        ] &&
+        (data.handledByRole == 'Belum Ditentukan' || isValidLeaderOrUnitLabel(data.handledByRole)) &&
         data.handledByName is string && data.handledByName.size() <= 120 &&
         data.hasOfficialResponse is bool &&
         data.createdAt is timestamp &&
@@ -296,9 +421,7 @@ service cloud.firestore {
         isValidId(data.submissionId) &&
         isValidId(data.authorId) &&
         data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 120 &&
-        data.senderRoleLabel in [
-          'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Pegawai Pelapor'
-        ] &&
+        (isValidLeaderOrUnitLabel(data.senderRoleLabel) || data.senderRoleLabel == 'Pegawai Pelapor') &&
         data.visibility in ['author', 'internal'] &&
         data.message is string && data.message.size() >= 2 && data.message.size() <= 3000 &&
         data.createdAt is timestamp &&
@@ -406,8 +529,18 @@ service cloud.firestore {
             exists(/databases/$(database)/documents/reviewer_invites/$(incoming().inviteId)) &&
             get(/databases/$(database)/documents/reviewer_invites/$(incoming().inviteId)).data.email.lower() == request.auth.token.email.lower() &&
             get(/databases/$(database)/documents/reviewer_invites/$(incoming().inviteId)).data.role == incoming().role &&
-            incoming().role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk'] &&
+            isValidReviewerRole(incoming().role) &&
             incoming().email.lower() == request.auth.token.email.lower()
+          ) || (
+            // Automatic activation for self-registered Kepala Bidang, Kepala Bagian, Kasubbag, and Kasi
+            // matching their /users/{uid} jabatan & unit (never grants 'admin' or 'kepala_kanwil')
+            isOwner(reviewerUid) &&
+            isValidUnitReviewerRole(incoming().role) &&
+            incoming().inviteId == '' &&
+            incoming().assignedBy == request.auth.uid &&
+            incoming().email.lower() == request.auth.token.email.lower() &&
+            exists(/databases/$(database)/documents/users/$(reviewerUid)) &&
+            matchesUnitLeadershipProfile(get(/databases/$(database)/documents/users/$(reviewerUid)).data, incoming().role)
           )
         );
       allow update: if isValidId(reviewerUid) &&
@@ -548,9 +681,7 @@ service cloud.firestore {
           incoming().createdAt == request.time && (
             (
               (isFullSubmissionReader() || (isUnitReviewer() && matchesUnitTarget(get(/databases/$(database)/documents/submissions/$(submissionId)).data))) &&
-              incoming().senderRoleLabel in [
-                'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
-              ]
+              isValidLeaderOrUnitLabel(incoming().senderRoleLabel)
             ) || (
               get(/databases/$(database)/documents/submissions/$(submissionId)).data.authorId == request.auth.uid &&
               get(/databases/$(database)/documents/submissions/$(submissionId)).data.status != 'Selesai' &&
@@ -569,9 +700,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly(['message', 'visibility', 'updatedAt']) &&
-          existing().senderRoleLabel in [
-            'Kepala Kanwil', 'Administrator', 'Bidang SKKI', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK'
-          ] && (
+          isValidLeaderOrUnitLabel(existing().senderRoleLabel) && (
             isFullSubmissionReader() || (
               isUnitReviewer() &&
               get(/databases/$(database)/documents/submissions/$(submissionId)).data.status != 'Selesai' &&

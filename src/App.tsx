@@ -24,6 +24,7 @@ import {
   formatIndonesianDateTime,
   getSubmissionExcerpt,
   getSubmissionSlaInfo,
+  handledByRoleQueryValues,
   normalizeTargetLeadership,
   targetLeadershipQueryValues,
   type Submission,
@@ -122,8 +123,9 @@ function WorkspaceShell() {
 
     if (isUnitReviewer && reviewerUnitLabel) {
       const targetValues = targetLeadershipQueryValues(reviewerUnitLabel);
+      const handledValues = handledByRoleQueryValues(reviewerUnitLabel);
       const targetBuckets = new Map<string, Submission[]>();
-      let handledDocs: Submission[] = [];
+      const handledBuckets = new Map<string, Submission[]>();
 
       const mergeAndSet = () => {
         const mergedMap = new Map<string, Submission>();
@@ -132,8 +134,10 @@ function WorkspaceShell() {
             mergedMap.set(docItem.id, docItem);
           }
         }
-        for (const docItem of handledDocs) {
-          mergedMap.set(docItem.id, docItem);
+        for (const bucket of handledBuckets.values()) {
+          for (const docItem of bucket) {
+            mergedMap.set(docItem.id, docItem);
+          }
         }
         setNotifSubmissions(Array.from(mergedMap.values()));
       };
@@ -166,29 +170,37 @@ function WorkspaceShell() {
         );
       });
 
-      const handledQ = query(
-        collection(db, 'submissions'),
-        where('handledByRole', '==', reviewerUnitLabel),
-        limit(100)
-      );
-
-      const unsubHandled = onSnapshot(
-        handledQ,
-        (snap) => {
-          handledDocs = snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<Submission, 'id'>),
-          }));
-          mergeAndSet();
-        },
-        (err) => {
-          handleFirestoreError(err, OperationType.LIST, 'submissions(notifications-handled)');
-        }
-      );
+      const handledUnsubs = handledValues.map((handledVal) => {
+        const handledQ = query(
+          collection(db, 'submissions'),
+          where('handledByRole', '==', handledVal),
+          limit(100)
+        );
+        return onSnapshot(
+          handledQ,
+          (snap) => {
+            handledBuckets.set(
+              handledVal,
+              snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<Submission, 'id'>),
+              }))
+            );
+            mergeAndSet();
+          },
+          (err) => {
+            handleFirestoreError(
+              err,
+              OperationType.LIST,
+              `submissions(notifications-handled:${handledVal})`
+            );
+          }
+        );
+      });
 
       return () => {
         targetUnsubs.forEach((unsub) => unsub());
-        unsubHandled();
+        handledUnsubs.forEach((unsub) => unsub());
       };
     }
 
@@ -500,8 +512,8 @@ function WorkspaceShell() {
               <span>Kerahasiaan Terjaga</span>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Keluhan yang masuk dapat dibaca oleh Kepala Kanwil dan Kepala Bidang / Bagian sesuai
-              pilihan pegawai.
+              Keluhan yang masuk dapat dibaca oleh Kepala Kanwil serta Kepala Bidang, Kepala Bagian,
+              Kasubbag, atau Kasi sesuai pilihan pegawai.
             </p>
           </div>
         )}

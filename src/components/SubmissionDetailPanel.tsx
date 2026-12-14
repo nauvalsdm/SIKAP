@@ -28,6 +28,7 @@ import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   FIELD_LIMITS,
   HANDLED_BY_ROLES,
+  HANDLED_BY_ROLE_GROUPS,
   PRIORITY_LEVELS,
   RESPONSE_SLA_DAYS,
   SUBMISSION_STATUSES,
@@ -772,7 +773,7 @@ export function SubmissionDetailPanel({
                   placeholder={
                     mode === 'leadership'
                       ? replyVisibility === 'internal'
-                        ? 'Tulis catatan koordinasi internal antar Kepala Kanwil, Admin, dan Bidang/Bagian terkait...'
+                        ? 'Tulis catatan koordinasi internal antar Kepala Kanwil, Kepala Bidang/Bagian, dan Kasubbag/Kasi terkait...'
                         : 'Tulis tanggapan resmi atau hasil tindak lanjut kepada pegawai pelapor...'
                       : 'Tulis klarifikasi atau informasi tambahan kepada pimpinan penelaah...'
                   }
@@ -951,10 +952,14 @@ export function SubmissionDetailPanel({
                     onChange={(e) => setHandledByRole(e.target.value as HandledByRole)}
                     className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
                   >
-                    {HANDLED_BY_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
+                    {HANDLED_BY_ROLE_GROUPS.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.options.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 </div>

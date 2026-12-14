@@ -134,6 +134,17 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
                       <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>.
                       Bidang atau Bagian lain tidak dapat membaca laporan ini.
                     </>
+                  ) : lastTarget.startsWith('Kasubbag ') || lastTarget.startsWith('Kasi ') ? (
+                    <>
+                      milik{' '}
+                      <strong className="font-semibold text-slate-900">{lastTarget}</strong> dan{' '}
+                      <strong className="font-semibold text-slate-900">
+                        {targetLeadershipToParentUnit(lastTarget)}
+                      </strong>{' '}
+                      (serta dapat dipantau oleh{' '}
+                      <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>).
+                      Unit atau Seksi lain tidak dapat membaca laporan ini.
+                    </>
                   ) : (
                     <>
                       milik{' '}
@@ -209,8 +220,8 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
           Sampaikan Keluhan atau Saran &amp; Masukan
         </h1>
         <p className="text-sm text-slate-600">
-          Aspirasi yang masuk dapat dibaca oleh Kepala Kanwil dan Kepala Bidang / Bagian sesuai
-          pilihan pegawai.
+          Aspirasi yang masuk dapat dibaca oleh Kepala Kanwil serta Kepala Bidang, Kepala Bagian,
+          Kasubbag, atau Kasi sesuai pilihan pegawai.
         </p>
       </div>
 
@@ -284,10 +295,12 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
             </select>
             <p className="mt-1 text-[11px] text-slate-500">
               {targetLeadership === UNCERTAIN_TARGET_LEADERSHIP
-                ? 'Akan ditelaah oleh Kepala Kanwil & Admin terlebih dahulu untuk diarahkan ke Bidang / Bagian yang berwenang.'
+                ? 'Akan ditelaah oleh Kepala Kanwil & Admin terlebih dahulu untuk diarahkan ke Bidang / Bagian / Seksi yang berwenang.'
                 : targetLeadership === 'Kepala Kanwil'
                   ? 'Masuk ke Dashboard Aspirasi Kepala Kanwil. Bidang / Bagian lain tidak dapat membaca laporan ini.'
-                  : `Masuk ke Dashboard Aspirasi ${targetLeadershipToParentUnit(targetLeadership)} untuk ${targetLeadership} (serta dapat dipantau Kepala Kanwil). Bidang / Bagian lain tidak dapat membaca laporan ini.`}
+                  : targetLeadership.startsWith('Kasubbag ') || targetLeadership.startsWith('Kasi ')
+                    ? `Masuk ke Dashboard Aspirasi ${targetLeadership} dan ${targetLeadershipToParentUnit(targetLeadership)} (serta dapat dipantau Kepala Kanwil). Unit atau Seksi lain tidak dapat membaca laporan ini.`
+                    : `Masuk ke Dashboard Aspirasi ${targetLeadershipToParentUnit(targetLeadership)} (serta dapat dipantau Kepala Kanwil). Bidang / Bagian lain tidak dapat membaca laporan ini.`}
             </p>
           </div>
         </div>

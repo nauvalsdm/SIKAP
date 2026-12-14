@@ -5,6 +5,7 @@ import {
   FIELD_LIMITS,
   JABATAN_GROUPS,
   KANWIL_UNITS,
+  jabatanForReviewerRole,
   roleToUnit,
   suggestedUnitForJabatan,
   type Jabatan,
@@ -34,7 +35,9 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
   );
   const [jabatan, setJabatan] = useState<Jabatan>(
     profile?.jabatan ||
-      (reviewerRecord?.role === 'kepala_kanwil' ? 'Kepala Kanwil' : 'Pelaksana')
+      (reviewerRecord
+        ? jabatanForReviewerRole(reviewerRecord.role, 'Pelaksana') || 'Pelaksana'
+        : 'Pelaksana')
   );
   const [nip, setNip] = useState(profile?.nip || '');
   const [saving, setSaving] = useState(false);
@@ -117,7 +120,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
       : isFullSubmissionReader && reviewerRecord
         ? `${reviewerRecord.unitLabel} (Dashboard Semua Keluhan & Pengaturan User)`
         : isUnitReviewer && reviewerRecord
-          ? `${reviewerRecord.unitLabel} (Dashboard Aspirasi Unit Sesuai Pilihan Pegawai)`
+          ? `${reviewerRecord.unitLabel} (Dashboard Aspirasi Unit / Seksi Sesuai Pilihan & Disposisi)`
           : hasLeadershipJabatanDashboard && profile
             ? `${profile.jabatan} · ${profile.unit} (Dashboard Aspirasi · Menunggu Aktivasi Kewenangan)`
             : 'Pegawai (Laporan Sendiri)';

@@ -28,7 +28,7 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   FIELD_LIMITS,
-  HANDLED_BY_ROLES,
+  HANDLED_BY_ROLE_GROUPS,
   RESPONSE_SLA_DAYS,
   SUBMISSION_STATUSES,
   SUBMISSION_TYPES,
@@ -1073,10 +1073,14 @@ export function KepalaKanwilResponseView({
                         onChange={(e) => setNextHandler(e.target.value as HandledByRole)}
                         className="w-full px-3 py-2 min-h-[44px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                       >
-                        {HANDLED_BY_ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
+                        {HANDLED_BY_ROLE_GROUPS.map((group) => (
+                          <optgroup key={group.label} label={group.label}>
+                            {group.options.map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </optgroup>
                         ))}
                       </select>
                     </div>

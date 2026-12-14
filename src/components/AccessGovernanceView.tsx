@@ -33,6 +33,7 @@ import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   ALL_AUTHORITY_ROLES,
   AUTHORITY_ROLE_DESCRIPTIONS,
+  AUTHORITY_ROLE_GROUPS,
   AUTHORITY_ROLE_LABELS,
   BOOTSTRAPPED_ADMIN_INTERNAL_EMAIL,
   BOOTSTRAPPED_ADMIN_USERNAME,
@@ -40,12 +41,16 @@ import {
   JABATAN_GROUPS,
   KANWIL_UNITS,
   LEGACY_BOOTSTRAPPED_ADMIN_EMAIL,
+  PARENT_UNIT_REVIEWER_ROLES,
   REVIEWER_ROLE_LABELS,
+  SUBUNIT_REVIEWER_ROLES,
   UNIT_REVIEWER_ROLES,
   authEmailToDisplayUsername,
   generateSafeId,
   isInternalAuthEmail,
+  isUnitLeadershipJabatan,
   isValidUsernameOrEmailInput,
+  jabatanForReviewerRole,
   roleToUnit,
   suggestedRoleForJabatanAndUnit,
   suggestedUnitForJabatan,
@@ -61,7 +66,14 @@ import {
 } from '@/src/lib/schema';
 
 type AdminSectionTab = 'directory' | 'create' | 'my_password';
-type FilterTab = 'semua' | AuthorityRole | 'pending';
+type FilterTab =
+  | 'semua'
+  | 'pimpinan_utama'
+  | 'bidang_bagian'
+  | 'kasubbag_kasi'
+  | 'pegawai'
+  | 'pending'
+  | AuthorityRole;
 
 interface UnifiedDirectoryRow {
   key: string;
@@ -308,19 +320,12 @@ export function AccessGovernanceView() {
   }, [employees, invites, reviewers, user?.uid]);
 
   const countsByRole = useMemo(() => {
-    const counts: Record<AuthorityRole | 'pending', number> = {
-      admin: 0,
-      kepala_kanwil: 0,
-      bidang_skki: 0,
-      bagian_umum: 0,
-      bidang_ppa_1: 0,
-      bidang_ppa_2: 0,
-      bidang_papk: 0,
-      pegawai: 0,
-      pending: 0,
-    };
+    const counts = { pending: 0 } as Record<AuthorityRole | 'pending', number>;
+    for (const role of ALL_AUTHORITY_ROLES) {
+      counts[role] = 0;
+    }
     for (const row of unifiedRows) {
-      counts[row.role] += 1;
+      counts[row.role] = (counts[row.role] || 0) + 1;
       if (row.source === 'pending') counts.pending += 1;
     }
     return counts;
@@ -329,12 +334,19 @@ export function AccessGovernanceView() {
   const filteredRows = useMemo(() => {
     const qLower = searchQuery.trim().toLowerCase();
     return unifiedRows.filter((row) => {
-      if (filterTab === 'pending' && row.source !== 'pending') return false;
-      if (filterTab !== 'semua' && filterTab !== 'pending' && row.role !== filterTab) {
+      if (filterTab === 'pending') {
+        if (row.source !== 'pending') return false;
+      } else if (filterTab === 'pimpinan_utama') {
+        if (row.role !== 'admin' && row.role !== 'kepala_kanwil') return false;
+      } else if (filterTab === 'bidang_bagian') {
+        if (!(PARENT_UNIT_REVIEWER_ROLES as readonly string[]).includes(row.role)) return false;
+      } else if (filterTab === 'kasubbag_kasi') {
+        if (!(SUBUNIT_REVIEWER_ROLES as readonly string[]).includes(row.role)) return false;
+      } else if (filterTab !== 'semua' && row.role !== filterTab) {
         return false;
       }
       if (qLower) {
-        const hay = `${row.displayName} ${row.username} ${row.email} ${row.nip} ${row.unit} ${AUTHORITY_ROLE_LABELS[row.role]}`.toLowerCase();
+        const hay = `${row.displayName} ${row.username} ${row.email} ${row.nip} ${row.unit} ${row.jabatan || ''} ${AUTHORITY_ROLE_LABELS[row.role]}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
@@ -666,13 +678,7 @@ export function AccessGovernanceView() {
     const syncedUnit: KanwilUnit =
       nextRole !== 'pegawai' && nextRole !== 'admin' ? roleToUnit(nextRole) : row.unit;
     const syncedJabatan: Jabatan | undefined =
-      nextRole === 'kepala_kanwil'
-        ? 'Kepala Kanwil'
-        : nextRole === 'bagian_umum'
-          ? 'Kepala Bagian'
-          : UNIT_REVIEWER_ROLES.includes(nextRole as ReviewerRole)
-            ? 'Kepala Bidang'
-            : row.jabatan;
+      nextRole === 'pegawai' ? row.jabatan : jabatanForReviewerRole(nextRole, row.jabatan);
 
     try {
       if (row.source === 'pending' && row.inviteId) {
@@ -686,14 +692,21 @@ export function AccessGovernanceView() {
         });
       } else if (row.uid) {
         const hasEmp = employees.some((emp) => emp.uid === row.uid);
-        if (hasEmp && nextRole !== 'pegawai' && nextRole !== 'admin') {
-          await updateDoc(doc(db, 'users', row.uid), {
-            displayName: row.displayName,
-            unit: syncedUnit,
-            ...(syncedJabatan ? { jabatan: syncedJabatan } : {}),
-            nip: row.nip,
-            updatedAt: serverTimestamp(),
-          });
+        if (hasEmp) {
+          if (nextRole !== 'pegawai' && nextRole !== 'admin') {
+            await updateDoc(doc(db, 'users', row.uid), {
+              displayName: row.displayName,
+              unit: syncedUnit,
+              ...(syncedJabatan ? { jabatan: syncedJabatan } : {}),
+              nip: row.nip,
+              updatedAt: serverTimestamp(),
+            });
+          } else if (nextRole === 'pegawai' && isUnitLeadershipJabatan(row.jabatan)) {
+            await updateDoc(doc(db, 'users', row.uid), {
+              jabatan: 'Pelaksana',
+              updatedAt: serverTimestamp(),
+            });
+          }
         }
 
         const revRef = doc(db, 'authorized_reviewers', row.uid);
@@ -746,19 +759,13 @@ export function AccessGovernanceView() {
     setDirectoryNotice(null);
 
     const effectiveJabatan: Jabatan | undefined =
-      row.jabatan ||
-      (row.role === 'bagian_umum'
-        ? 'Kepala Bagian'
-        : row.role === 'kepala_kanwil'
-          ? 'Kepala Kanwil'
-          : UNIT_REVIEWER_ROLES.includes(row.role as ReviewerRole)
-            ? 'Kepala Bidang'
-            : undefined);
+      row.jabatan || jabatanForReviewerRole(row.role);
     const shouldSyncReviewer =
       !row.isSystemOwner &&
       row.role !== 'admin' &&
       row.role !== 'pegawai' &&
-      (UNIT_REVIEWER_ROLES.includes(row.role as ReviewerRole) || row.role === 'kepala_kanwil');
+      (UNIT_REVIEWER_ROLES.includes(row.role as ReviewerRole) || row.role === 'kepala_kanwil') &&
+      roleToUnit(row.role) !== nextUnit;
     const syncedRole = shouldSyncReviewer
       ? suggestedRoleForJabatanAndUnit(
           nextUnit === 'Kepala Kanwil'
@@ -767,7 +774,7 @@ export function AccessGovernanceView() {
               ? 'Kepala Bagian'
               : 'Kepala Bidang',
           nextUnit
-        ) || (row.role as ReviewerRole)
+        ) || null
       : null;
 
     try {
@@ -1255,19 +1262,12 @@ export function AccessGovernanceView() {
     if (role !== 'pegawai' && role !== 'admin') {
       setInviteUnit(roleToUnit(role));
     }
-    if (role === 'kepala_kanwil') {
-      setInviteJabatan('Kepala Kanwil');
-    } else if (role === 'bagian_umum') {
-      setInviteJabatan('Kepala Bagian');
-    } else if (
-      role === 'bidang_skki' ||
-      role === 'bidang_ppa_1' ||
-      role === 'bidang_ppa_2' ||
-      role === 'bidang_papk'
-    ) {
-      setInviteJabatan('Kepala Bidang');
-    } else if (role === 'pegawai') {
-      setInviteJabatan('Pelaksana');
+    const nextJabatan = jabatanForReviewerRole(
+      role,
+      role === 'admin' ? inviteJabatan : 'Pelaksana'
+    );
+    if (nextJabatan) {
+      setInviteJabatan(nextJabatan);
     }
   };
 
@@ -1331,24 +1331,75 @@ export function AccessGovernanceView() {
 
       {/* Role Authority Matrix Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {ALL_AUTHORITY_ROLES.map((roleKey) => (
-          <div
-            key={roleKey}
-            className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between space-y-1.5"
-          >
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-display text-sm font-semibold text-slate-900">
-                {AUTHORITY_ROLE_LABELS[roleKey]}
-              </span>
-              <span className="font-mono text-lg font-semibold text-[#0B2B5C] tabular-nums">
-                {countsByRole[roleKey]}
-              </span>
+        {(
+          [
+            { roleKey: 'admin', subRoles: [] as AuthorityRole[], subLabel: '' },
+            { roleKey: 'kepala_kanwil', subRoles: [] as AuthorityRole[], subLabel: '' },
+            {
+              roleKey: 'bagian_umum',
+              subRoles: [
+                'kasubbag_kepegawaian',
+                'kasubbag_turt',
+                'kasubbag_keuangan',
+                'kasubbag_penilaian_kinerja',
+              ] as AuthorityRole[],
+              subLabel: 'Kasubbag',
+            },
+            {
+              roleKey: 'bidang_ppa_1',
+              subRoles: ['kasi_ppa_1a', 'kasi_ppa_1b', 'kasi_ppa_1c'] as AuthorityRole[],
+              subLabel: 'Kasi',
+            },
+            {
+              roleKey: 'bidang_ppa_2',
+              subRoles: ['kasi_ppa_2a', 'kasi_ppa_2b', 'kasi_ppa_2c'] as AuthorityRole[],
+              subLabel: 'Kasi',
+            },
+            {
+              roleKey: 'bidang_papk',
+              subRoles: ['kasi_asplk', 'kasi_psap', 'kasi_psapd'] as AuthorityRole[],
+              subLabel: 'Kasi',
+            },
+            {
+              roleKey: 'bidang_skki',
+              subRoles: [
+                'kasi_kepatuhan_internal',
+                'kasi_spb',
+                'kasi_sta',
+              ] as AuthorityRole[],
+              subLabel: 'Kasi',
+            },
+            { roleKey: 'pegawai', subRoles: [] as AuthorityRole[], subLabel: '' },
+          ] as const
+        ).map(({ roleKey, subRoles, subLabel }) => {
+          const parentCount = countsByRole[roleKey];
+          const subCount = subRoles.reduce((acc, sr) => acc + (countsByRole[sr] || 0), 0);
+          const totalCount = parentCount + subCount;
+
+          return (
+            <div
+              key={roleKey}
+              className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between space-y-1.5"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-sm font-semibold text-slate-900">
+                  {AUTHORITY_ROLE_LABELS[roleKey]}
+                </span>
+                <span className="font-mono text-lg font-semibold text-[#0B2B5C] tabular-nums">
+                  {totalCount}
+                </span>
+              </div>
+              {subRoles.length > 0 && subCount > 0 && (
+                <div className="text-[11px] font-medium text-[#0B2B5C]">
+                  Unit: {parentCount} · {subLabel}: {subCount}
+                </div>
+              )}
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                {AUTHORITY_ROLE_DESCRIPTIONS[roleKey]}
+              </p>
             </div>
-            <p className="text-[11px] text-slate-500 leading-relaxed">
-              {AUTHORITY_ROLE_DESCRIPTIONS[roleKey]}
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Section: Create User & Initial Password */}
@@ -1365,12 +1416,19 @@ export function AccessGovernanceView() {
             <span className="text-xs text-slate-500">Username & Kata Sandi</span>
           </div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
             <span className="block text-xs font-medium text-slate-700">
               Pilih Tingkat Kewenangan
             </span>
             <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-lg">
-              {ALL_AUTHORITY_ROLES.map((roleKey) => {
+              {(
+                [
+                  'pegawai',
+                  'kepala_kanwil',
+                  'admin',
+                  ...PARENT_UNIT_REVIEWER_ROLES,
+                ] as readonly AuthorityRole[]
+              ).map((roleKey) => {
                 const active = inviteRole === roleKey;
                 return (
                   <button
@@ -1387,6 +1445,27 @@ export function AccessGovernanceView() {
                   </button>
                 );
               })}
+            </div>
+            <div>
+              <label htmlFor="gov-role-select" className="block text-[11px] font-medium text-slate-600 mb-1">
+                Atau pilih kewenangan spesifik (termasuk Kasubbag &amp; Kasi)
+              </label>
+              <select
+                id="gov-role-select"
+                value={inviteRole}
+                onChange={(e) => handleRoleShortcut(e.target.value as AuthorityRole)}
+                className="w-full sm:max-w-md px-3 py-2 min-h-[42px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800 focus:border-[#0B2B5C] focus:outline-none"
+              >
+                {AUTHORITY_ROLE_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.roles.map((r) => (
+                      <option key={r} value={r}>
+                        {AUTHORITY_ROLE_LABELS[r]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
             </div>
             <p className="text-xs text-slate-500">{AUTHORITY_ROLE_DESCRIPTIONS[inviteRole]}</p>
           </div>
@@ -1758,30 +1837,57 @@ export function AccessGovernanceView() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-fit max-w-full">
-              {(
-                [
-                  { id: 'semua', label: 'Semua User' },
-                  ...ALL_AUTHORITY_ROLES.map((r) => ({ id: r, label: AUTHORITY_ROLE_LABELS[r] })),
-                  { id: 'pending', label: 'Menunggu Daftar' },
-                ] as const
-              ).map((tab) => {
-                const active = filterTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setFilterTab(tab.id)}
-                    className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-full lg:w-fit max-w-full">
+                {(
+                  [
+                    { id: 'semua', label: 'Semua User' },
+                    { id: 'pimpinan_utama', label: 'Kakanwil & Admin' },
+                    { id: 'bidang_bagian', label: 'Kabid & Kabag' },
+                    { id: 'kasubbag_kasi', label: 'Kasubbag & Kasi' },
+                    { id: 'pegawai', label: 'Pegawai' },
+                    { id: 'pending', label: 'Menunggu Daftar' },
+                  ] as const
+                ).map((tab) => {
+                  const active = filterTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setFilterTab(tab.id)}
+                      className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <select
+                aria-label="Filter berdasarkan peran spesifik"
+                value={
+                  (ALL_AUTHORITY_ROLES as readonly string[]).includes(filterTab)
+                    ? filterTab
+                    : 'semua'
+                }
+                onChange={(e) => setFilterTab(e.target.value as FilterTab)}
+                className="w-full lg:w-64 px-3 py-2 min-h-[40px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800 focus:border-[#0B2B5C] focus:outline-none"
+              >
+                <option value="semua">Filter Peran Spesifik (Semua)</option>
+                {AUTHORITY_ROLE_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.roles.map((r) => (
+                      <option key={r} value={r}>
+                        {AUTHORITY_ROLE_LABELS[r]} ({countsByRole[r]})
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
             </div>
 
             {/* Orphan / Free-form Username & Password Deletion Bar */}
@@ -1963,10 +2069,14 @@ export function AccessGovernanceView() {
                               }
                               className="w-full px-2.5 py-2 min-h-[42px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800 disabled:bg-slate-100 disabled:opacity-75"
                             >
-                              {ALL_AUTHORITY_ROLES.map((r) => (
-                                <option key={r} value={r}>
-                                  {AUTHORITY_ROLE_LABELS[r]}
-                                </option>
+                              {AUTHORITY_ROLE_GROUPS.map((group) => (
+                                <optgroup key={group.label} label={group.label}>
+                                  {group.roles.map((r) => (
+                                    <option key={r} value={r}>
+                                      {AUTHORITY_ROLE_LABELS[r]}
+                                    </option>
+                                  ))}
+                                </optgroup>
                               ))}
                             </select>
                             {suggested && (
@@ -2114,10 +2224,14 @@ export function AccessGovernanceView() {
                                 }
                                 className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 disabled:bg-slate-100 disabled:opacity-75"
                               >
-                                {ALL_AUTHORITY_ROLES.map((r) => (
-                                  <option key={r} value={r}>
-                                    {AUTHORITY_ROLE_LABELS[r]}
-                                  </option>
+                                {AUTHORITY_ROLE_GROUPS.map((group) => (
+                                  <optgroup key={group.label} label={group.label}>
+                                    {group.roles.map((r) => (
+                                      <option key={r} value={r}>
+                                        {AUTHORITY_ROLE_LABELS[r]}
+                                      </option>
+                                    ))}
+                                  </optgroup>
                                 ))}
                               </select>
                               {(() => {
@@ -2558,21 +2672,24 @@ export function AccessGovernanceView() {
                     setEditRole(nextRole);
                     if (nextRole !== 'pegawai' && nextRole !== 'admin') {
                       setEditUnit(roleToUnit(nextRole));
-                      if (nextRole === 'kepala_kanwil') {
-                        setEditJabatan('Kepala Kanwil');
-                      } else if (nextRole === 'bagian_umum') {
-                        setEditJabatan('Kepala Bagian');
-                      } else {
-                        setEditJabatan('Kepala Bidang');
+                      const matchedJabatan = jabatanForReviewerRole(nextRole, editJabatan);
+                      if (matchedJabatan) {
+                        setEditJabatan(matchedJabatan);
                       }
+                    } else if (nextRole === 'pegawai' && isUnitLeadershipJabatan(editJabatan)) {
+                      setEditJabatan('Pelaksana');
                     }
                   }}
                   className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
                 >
-                  {ALL_AUTHORITY_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {AUTHORITY_ROLE_LABELS[r]}
-                    </option>
+                  {AUTHORITY_ROLE_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.roles.map((r) => (
+                        <option key={r} value={r}>
+                          {AUTHORITY_ROLE_LABELS[r]}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </div>

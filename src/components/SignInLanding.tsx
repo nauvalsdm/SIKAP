@@ -5,7 +5,10 @@ import {
   FIELD_LIMITS,
   JABATAN_GROUPS,
   KANWIL_UNITS,
+  REVIEWER_ROLE_LABELS,
+  UNIT_REVIEWER_ROLES,
   isValidUsernameOrEmailInput,
+  suggestedRoleForJabatanAndUnit,
   suggestedUnitForJabatan,
   type Jabatan,
   type KanwilUnit,
@@ -190,7 +193,7 @@ export function SignInLanding() {
                 <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-300" />
                 <span>
                   Keluhan yang masuk dapat dibaca oleh <strong>Kepala Kanwil</strong> dan{' '}
-                  <strong>Kepala Bidang / Bagian</strong> sesuai pilihan pegawai.
+                  <strong>Kepala Bidang / Bagian / Kasubbag / Kasi</strong> sesuai pilihan pegawai.
                 </span>
               </div>
             </div>
@@ -297,6 +300,11 @@ export function SignInLanding() {
                             const matchedUnit = suggestedUnitForJabatan(nextJabatan);
                             if (matchedUnit) {
                               setUnit(matchedUnit);
+                            } else if (
+                              (nextJabatan === 'Kepala Bidang' || nextJabatan === 'Kepala Seksi') &&
+                              (unit === 'Kepala Kanwil' || unit === 'Jabatan Fungsional')
+                            ) {
+                              setUnit('Bidang PPA I');
                             }
                           }}
                           className="w-full min-h-[44px] px-3 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
@@ -313,6 +321,37 @@ export function SignInLanding() {
                         </select>
                       </div>
                     </div>
+
+                    {(() => {
+                      const autoRole = suggestedRoleForJabatanAndUnit(jabatan, unit);
+                      if (autoRole && UNIT_REVIEWER_ROLES.includes(autoRole)) {
+                        return (
+                          <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed">
+                            Akses <strong>Dashboard Aspirasi ({REVIEWER_ROLE_LABELS[autoRole]})</strong>{' '}
+                            akan langsung aktif otomatis setelah pendaftaran selesai tanpa perlu
+                            persetujuan Admin.
+                          </div>
+                        );
+                      }
+                      if (jabatan === 'Kepala Kanwil') {
+                        return (
+                          <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                            Akun <strong>Kepala Kanwil</strong> memerlukan aktivasi kewenangan oleh
+                            Admin setelah mendaftar.
+                          </div>
+                        );
+                      }
+                      if (jabatan === 'Kepala Bidang' || jabatan === 'Kepala Seksi') {
+                        return (
+                          <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
+                            Pilih Unit Kerja Bidang (<strong>PPA I</strong>, <strong>PPA II</strong>,{' '}
+                            <strong>PAPK</strong>, atau <strong>SKKI</strong>) agar Dashboard
+                            Aspirasi aktif otomatis.
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
 
                     <div>
                       <label

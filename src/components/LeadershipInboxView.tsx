@@ -42,6 +42,7 @@ import {
   formatShortDate,
   getSubmissionExcerpt,
   getSubmissionSlaInfo,
+  handledByRoleQueryValues,
   normalizeSubmissionType,
   normalizeTargetLeadership,
   suggestedRoleForJabatanAndUnit,
@@ -85,7 +86,13 @@ export function LeadershipInboxView({
     reviewerRoleLabel,
     refreshAuthData,
   } = useAuth();
-  const activeUnitLabel = reviewerUnitLabel || profile?.unit || 'Bidang / Bagian';
+  const activeUnitLabel =
+    reviewerUnitLabel ||
+    (profile?.jabatan &&
+    (profile.jabatan.startsWith('Kasubbag ') || profile.jabatan.startsWith('Kasi '))
+      ? profile.jabatan
+      : profile?.unit) ||
+    'Bidang / Bagian / Subbagian / Seksi';
   const activeTargetLabel = normalizeTargetLeadership(activeUnitLabel);
   const [items, setItems] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
@@ -154,13 +161,14 @@ export function LeadershipInboxView({
       return unsubscribe;
     }
 
-    // Bidang / Bagian ONLY read submissions targeted (including subbagian/seksi) or dispositioned to their unit
+    // Bidang / Bagian / Kasubbag / Kasi ONLY read submissions targeted or dispositioned to their scope
     if (isUnitReviewer && reviewerUnitLabel) {
       const targetValues = targetLeadershipQueryValues(reviewerUnitLabel);
+      const handledValues = handledByRoleQueryValues(reviewerUnitLabel);
       const targetBuckets = new Map<string, Submission[]>();
+      const handledBuckets = new Map<string, Submission[]>();
       const readyTargets = new Set<string>();
-      let handledDocs: Submission[] = [];
-      let handledReady = false;
+      const readyHandled = new Set<string>();
 
       const mergeAndSet = () => {
         const mergedMap = new Map<string, Submission>();
@@ -169,8 +177,10 @@ export function LeadershipInboxView({
             mergedMap.set(docItem.id, docItem);
           }
         }
-        for (const docItem of handledDocs) {
-          mergedMap.set(docItem.id, docItem);
+        for (const bucket of handledBuckets.values()) {
+          for (const docItem of bucket) {
+            mergedMap.set(docItem.id, docItem);
+          }
         }
         const sorted = Array.from(mergedMap.values()).sort((a, b) => {
           const ta = a.createdAt?.toMillis?.() ?? 0;
@@ -178,7 +188,10 @@ export function LeadershipInboxView({
           return tb - ta;
         });
         setItems(sorted);
-        if (readyTargets.size === targetValues.length && handledReady) {
+        if (
+          readyTargets.size === targetValues.length &&
+          readyHandled.size === handledValues.length
+        ) {
           setLoading(false);
         }
       };
@@ -213,35 +226,39 @@ export function LeadershipInboxView({
         );
       });
 
-      const handledQ = query(
-        collection(db, 'submissions'),
-        where('handledByRole', '==', reviewerUnitLabel),
-        limit(100)
-      );
-
-      const unsubHandled = onSnapshot(
-        handledQ,
-        (snap) => {
-          handledDocs = snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<Submission, 'id'>),
-          }));
-          handledReady = true;
-          mergeAndSet();
-        },
-        (err) => {
-          console.error('Firestore unit handled query error:', err);
-          setSnapshotError(
-            err instanceof Error ? err.message : 'Gagal memuat aspirasi disposisi unit.'
-          );
-          handledReady = true;
-          mergeAndSet();
-        }
-      );
+      const handledUnsubs = handledValues.map((handledVal) => {
+        const handledQ = query(
+          collection(db, 'submissions'),
+          where('handledByRole', '==', handledVal),
+          limit(100)
+        );
+        return onSnapshot(
+          handledQ,
+          (snap) => {
+            handledBuckets.set(
+              handledVal,
+              snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<Submission, 'id'>),
+              }))
+            );
+            readyHandled.add(handledVal);
+            mergeAndSet();
+          },
+          (err) => {
+            console.error(`Firestore unit handled query error (${handledVal}):`, err);
+            setSnapshotError(
+              err instanceof Error ? err.message : 'Gagal memuat aspirasi disposisi unit.'
+            );
+            readyHandled.add(handledVal);
+            mergeAndSet();
+          }
+        );
+      });
 
       return () => {
         targetUnsubs.forEach((unsub) => unsub());
-        unsubHandled();
+        handledUnsubs.forEach((unsub) => unsub());
       };
     }
 
@@ -414,7 +431,7 @@ export function LeadershipInboxView({
             const matchesHandledGroup =
               item.handledByRole !== 'Belum Ditentukan' &&
               item.handledByRole !== 'Administrator' &&
-              item.handledByRole === groupUnit;
+              targetLeadershipToParentUnit(item.handledByRole) === groupUnit;
             if (!matchesTargetGroup && !matchesHandledGroup) return false;
           }
         } else {
@@ -465,8 +482,8 @@ export function LeadershipInboxView({
         <Lock className="w-8 h-8 text-slate-400 mx-auto" />
         <h2 className="font-display text-lg font-semibold text-slate-900">Akses Dibatasi</h2>
         <p className="text-sm text-slate-600">
-          Dashboard penelaahan hanya dapat dibuka oleh Kepala Kanwil, Admin, serta Kepala Bidang
-          atau Kepala Bagian terkait sesuai tujuan laporan pegawai.
+          Dashboard penelaahan hanya dapat dibuka oleh Kepala Kanwil, Admin, Kepala Bidang,
+          Kepala Bagian, Kasubbag, atau Kasi terkait sesuai tujuan laporan pegawai.
         </p>
       </div>
     );
@@ -559,9 +576,9 @@ export function LeadershipInboxView({
                 Akun Pimpinan Menunggu Aktivasi Dashboard Aspirasi ({pendingUnitUsers.length})
               </div>
               <p className="text-amber-900 leading-relaxed">
-                Akun berikut mendaftar sebagai Kepala Bagian, Kepala Bidang, atau Kepala Kanwil.
-                Aktifkan kewenangannya agar aspirasi yang ditujukan kepada unit mereka langsung
-                tampil di Dashboard Aspirasi:
+                Akun berikut mendaftar sebagai Kepala Bagian, Kepala Bidang, Kasubbag, Kasi, atau
+                Kepala Kanwil. Aktifkan kewenangannya agar aspirasi yang ditujukan kepada
+                unit/seksi/subbagian mereka langsung tampil di Dashboard Aspirasi:
               </p>
               <div className="flex flex-wrap gap-2 pt-1.5">
                 {pendingUnitUsers.map(({ employee, suggestedRole }) => (
@@ -629,7 +646,7 @@ export function LeadershipInboxView({
         </div>
       )}
 
-      {/* Pending Unit Authorization Notice for Self-Registered Kepala Bidang / Kepala Bagian / Kepala Kanwil */}
+      {/* Pending Unit Authorization Notice (e.g. Kepala Kanwil awaiting Admin approval or unmapped unit) */}
       {!isAuthorizedReviewer && hasLeadershipJabatanDashboard ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-5 flex items-start gap-3.5">
           <div className="p-2 rounded-lg bg-amber-100 text-amber-800 shrink-0">
@@ -640,12 +657,21 @@ export function LeadershipInboxView({
               Menunggu Aktivasi Kewenangan ({activeUnitLabel})
             </div>
             <p className="text-amber-900 leading-relaxed">
-              Akun Anda tercatat dengan jabatan <strong>{profile?.jabatan}</strong> pada unit{' '}
-              <strong>{activeUnitLabel}</strong>. Untuk menjaga kerahasiaan aspirasi pegawai, daftar
-              keluhan maupun saran &amp; masukan yang ditujukan kepada{' '}
-              <strong>{activeTargetLabel}</strong> akan masuk otomatis ke Dashboard Aspirasi ini
-              setelah Admin atau Kepala Kanwil mengaktifkan kewenangan akun Anda melalui menu{' '}
-              <strong>Pengaturan User & Password</strong> atau tombol aktivasi di Dashboard Admin.
+              {profile?.jabatan === 'Kepala Kanwil' ? (
+                <>
+                  Akun Anda tercatat sebagai <strong>Kepala Kanwil</strong>. Untuk menjaga
+                  kerahasiaan seluruh aspirasi pegawai, kewenangan Kepala Kanwil perlu diaktifkan
+                  terlebih dahulu oleh Admin melalui menu{' '}
+                  <strong>Pengaturan User &amp; Password</strong>.
+                </>
+              ) : (
+                <>
+                  Akun Anda tercatat dengan jabatan <strong>{profile?.jabatan}</strong> pada unit{' '}
+                  <strong>{activeUnitLabel}</strong>. Pastikan Unit Kerja Anda pada menu{' '}
+                  <strong>Profil &amp; Sandi</strong> sesuai dengan Bagian/Bidang tujuan (atau
+                  hubungi Admin untuk aktivasi kewenangan).
+                </>
+              )}
             </p>
             <button
               type="button"

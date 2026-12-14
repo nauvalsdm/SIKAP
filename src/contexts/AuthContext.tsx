@@ -43,7 +43,10 @@ import {
   authEmailToDisplayUsername,
   createSaltedAuthEmail,
   isInternalAuthEmail,
+  isLeadershipJabatan,
+  isUnitLeadershipJabatan,
   normalizeAuthPassword,
+  suggestedRoleForJabatanAndUnit,
   usernameToAuthEmail,
   usernameToDirectoryKey,
   type AuthorityRole,
@@ -417,6 +420,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         } catch {
           // Ignore malformed local storage
+        }
+      }
+
+      // 4b. Auto-activate unit/sub-unit leadership (Kepala Bidang, Kepala Bagian, Kasubbag, Kasi)
+      // Strictly excludes 'kepala_kanwil' and 'admin', which still require Admin approval/invite.
+      if (!currentReviewer && currentProfile && emailLower) {
+        const autoRole = suggestedRoleForJabatanAndUnit(
+          currentProfile.jabatan,
+          currentProfile.unit
+        );
+        if (autoRole && UNIT_REVIEWER_ROLES.includes(autoRole)) {
+          const unitLabel = REVIEWER_ROLE_LABELS[autoRole];
+          const autoReviewerPayload = {
+            uid,
+            email: emailLower,
+            displayName: (
+              currentProfile.displayName ||
+              firebaseUser.displayName ||
+              unitLabel
+            ).slice(0, 120),
+            role: autoRole,
+            unitLabel,
+            inviteId: '',
+            assignedBy: uid,
+            assignedAt: serverTimestamp(),
+          };
+          try {
+            await setDoc(reviewerRef, autoReviewerPayload);
+            const autoSnap = await getDoc(reviewerRef);
+            if (autoSnap.exists()) {
+              currentReviewer = autoSnap.data() as AuthorizedReviewer;
+            }
+          } catch (err) {
+            console.error('Auto-activation of unit leadership reviewer failed:', err);
+          }
         }
       }
 
@@ -1031,8 +1069,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (refreshed.exists()) {
         setProfile(refreshed.data() as EmployeeProfile);
       }
+
+      if (!reviewerRecord) {
+        const autoRole = suggestedRoleForJabatanAndUnit(input.jabatan, input.unit);
+        if (autoRole && UNIT_REVIEWER_ROLES.includes(autoRole)) {
+          const reviewerRef = doc(db, 'authorized_reviewers', uid);
+          const unitLabel = REVIEWER_ROLE_LABELS[autoRole];
+          try {
+            await setDoc(reviewerRef, {
+              uid,
+              email: user.email.toLowerCase(),
+              displayName: (cleanName || user.displayName || unitLabel).slice(0, 120),
+              role: autoRole,
+              unitLabel,
+              inviteId: '',
+              assignedBy: uid,
+              assignedAt: serverTimestamp(),
+            });
+            const revSnap = await getDoc(reviewerRef);
+            if (revSnap.exists()) {
+              setReviewerRecord(revSnap.data() as AuthorizedReviewer);
+            }
+          } catch (err) {
+            console.error('Auto-activation on profile save failed:', err);
+          }
+        }
+      }
     },
-    [profile, user]
+    [profile, reviewerRecord, user]
   );
 
   const refreshAuthData = useCallback(async () => {
@@ -1063,13 +1127,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAuthorizedReviewer = isFullSubmissionReader || isUnitReviewer;
 
   const hasUnitJabatanDashboard = Boolean(
-    user &&
-      (profile?.jabatan === 'Kepala Bidang' || profile?.jabatan === 'Kepala Bagian')
+    user && isUnitLeadershipJabatan(profile?.jabatan)
   );
 
   const hasLeadershipJabatanDashboard = Boolean(
-    user &&
-      (hasUnitJabatanDashboard || profile?.jabatan === 'Kepala Kanwil')
+    user && isLeadershipJabatan(profile?.jabatan)
   );
 
   const isKepalaKanwil = Boolean(user && reviewerRecord?.role === 'kepala_kanwil');

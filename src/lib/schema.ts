@@ -90,14 +90,38 @@ export const JABATAN_GROUPS: ReadonlyArray<{
   },
 ];
 
-export const REVIEWER_ROLES = [
-  'admin',
-  'kepala_kanwil',
+export const PARENT_UNIT_REVIEWER_ROLES = [
   'bidang_skki',
   'bagian_umum',
   'bidang_ppa_1',
   'bidang_ppa_2',
   'bidang_papk',
+] as const;
+
+export const SUBUNIT_REVIEWER_ROLES = [
+  'kasubbag_kepegawaian',
+  'kasubbag_turt',
+  'kasubbag_keuangan',
+  'kasubbag_penilaian_kinerja',
+  'kasi_ppa_1a',
+  'kasi_ppa_1b',
+  'kasi_ppa_1c',
+  'kasi_ppa_2a',
+  'kasi_ppa_2b',
+  'kasi_ppa_2c',
+  'kasi_asplk',
+  'kasi_psap',
+  'kasi_psapd',
+  'kasi_kepatuhan_internal',
+  'kasi_spb',
+  'kasi_sta',
+] as const;
+
+export const REVIEWER_ROLES = [
+  'admin',
+  'kepala_kanwil',
+  ...PARENT_UNIT_REVIEWER_ROLES,
+  ...SUBUNIT_REVIEWER_ROLES,
 ] as const;
 
 export type ReviewerRole = (typeof REVIEWER_ROLES)[number];
@@ -110,51 +134,107 @@ export const REVIEWER_ROLE_LABELS: Record<ReviewerRole, string> = {
   bidang_ppa_1: 'Bidang PPA I',
   bidang_ppa_2: 'Bidang PPA II',
   bidang_papk: 'Bidang PAPK',
+  kasubbag_kepegawaian: 'Kasubbag Kepegawaian',
+  kasubbag_turt: 'Kasubbag TURT',
+  kasubbag_keuangan: 'Kasubbag Keuangan',
+  kasubbag_penilaian_kinerja: 'Kasubbag Penilaian Kinerja',
+  kasi_ppa_1a: 'Kasi PPA IA',
+  kasi_ppa_1b: 'Kasi PPA IB',
+  kasi_ppa_1c: 'Kasi PPA IC',
+  kasi_ppa_2a: 'Kasi PPA IIA',
+  kasi_ppa_2b: 'Kasi PPA IIB',
+  kasi_ppa_2c: 'Kasi PPA IIC',
+  kasi_asplk: 'Kasi ASPLK',
+  kasi_psap: 'Kasi PSAP',
+  kasi_psapd: 'Kasi PSAPD',
+  kasi_kepatuhan_internal: 'Kasi Kepatuhan Internal',
+  kasi_spb: 'Kasi SPB',
+  kasi_sta: 'Kasi STA',
 };
 
 export const FULL_READER_ROLES: readonly ReviewerRole[] = ['admin', 'kepala_kanwil'];
 
 export const UNIT_REVIEWER_ROLES: readonly ReviewerRole[] = [
-  'bidang_skki',
-  'bagian_umum',
-  'bidang_ppa_1',
-  'bidang_ppa_2',
-  'bidang_papk',
+  ...PARENT_UNIT_REVIEWER_ROLES,
+  ...SUBUNIT_REVIEWER_ROLES,
 ];
 
 export const ALL_AUTHORITY_ROLES = [
   'admin',
   'kepala_kanwil',
-  'bidang_skki',
-  'bagian_umum',
-  'bidang_ppa_1',
-  'bidang_ppa_2',
-  'bidang_papk',
+  ...PARENT_UNIT_REVIEWER_ROLES,
+  ...SUBUNIT_REVIEWER_ROLES,
   'pegawai',
 ] as const;
 
 export type AuthorityRole = (typeof ALL_AUTHORITY_ROLES)[number];
 
+export const AUTHORITY_ROLE_GROUPS: ReadonlyArray<{
+  label: string;
+  roles: readonly AuthorityRole[];
+}> = [
+  {
+    label: 'Kewenangan Utama & Pegawai',
+    roles: ['pegawai', 'kepala_kanwil', 'admin'],
+  },
+  {
+    label: 'Bagian Umum & Subbagian',
+    roles: [
+      'bagian_umum',
+      'kasubbag_kepegawaian',
+      'kasubbag_turt',
+      'kasubbag_keuangan',
+      'kasubbag_penilaian_kinerja',
+    ],
+  },
+  {
+    label: 'Bidang PPA I & Seksi',
+    roles: ['bidang_ppa_1', 'kasi_ppa_1a', 'kasi_ppa_1b', 'kasi_ppa_1c'],
+  },
+  {
+    label: 'Bidang PPA II & Seksi',
+    roles: ['bidang_ppa_2', 'kasi_ppa_2a', 'kasi_ppa_2b', 'kasi_ppa_2c'],
+  },
+  {
+    label: 'Bidang PAPK & Seksi',
+    roles: ['bidang_papk', 'kasi_asplk', 'kasi_psap', 'kasi_psapd'],
+  },
+  {
+    label: 'Bidang SKKI & Seksi',
+    roles: ['bidang_skki', 'kasi_kepatuhan_internal', 'kasi_spb', 'kasi_sta'],
+  },
+];
+
 export const AUTHORITY_ROLE_LABELS: Record<AuthorityRole, string> = {
-  admin: 'Admin',
-  kepala_kanwil: 'Kepala Kanwil',
-  bidang_skki: 'Bidang SKKI',
-  bagian_umum: 'Bagian Umum',
-  bidang_ppa_1: 'Bidang PPA I',
-  bidang_ppa_2: 'Bidang PPA II',
-  bidang_papk: 'Bidang PAPK',
+  ...REVIEWER_ROLE_LABELS,
   pegawai: 'Pegawai',
 };
 
 export const AUTHORITY_ROLE_DESCRIPTIONS: Record<AuthorityRole, string> = {
   admin: 'Membaca seluruh keluhan maupun saran & masukan serta mengelola akun & kewenangan user',
   kepala_kanwil: 'Membaca seluruh keluhan maupun saran & masukan, disposisi, tanggapan resmi & kelola user',
-  bidang_skki: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang SKKI',
-  bagian_umum: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bagian Umum',
-  bidang_ppa_1: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PPA I',
-  bidang_ppa_2: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PPA II',
-  bidang_papk: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PAPK',
-  pegawai: 'Menyampaikan keluhan atau saran & masukan ke pimpinan/Bidang pilihan & pantau laporan sendiri',
+  bidang_skki: 'Membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang SKKI & Seksinya',
+  bagian_umum: 'Membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bagian Umum & Subbagiannya',
+  bidang_ppa_1: 'Membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PPA I & Seksinya',
+  bidang_ppa_2: 'Membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PPA II & Seksinya',
+  bidang_papk: 'Membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PAPK & Seksinya',
+  kasubbag_kepegawaian: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasubbag Kepegawaian',
+  kasubbag_turt: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasubbag TURT',
+  kasubbag_keuangan: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasubbag Keuangan',
+  kasubbag_penilaian_kinerja: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasubbag Penilaian Kinerja',
+  kasi_ppa_1a: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi PPA IA',
+  kasi_ppa_1b: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi PPA IB',
+  kasi_ppa_1c: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi PPA IC',
+  kasi_ppa_2a: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi PPA IIA',
+  kasi_ppa_2b: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi PPA IIB',
+  kasi_ppa_2c: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi PPA IIC',
+  kasi_asplk: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi ASPLK',
+  kasi_psap: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi PSAP',
+  kasi_psapd: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi PSAPD',
+  kasi_kepatuhan_internal: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi Kepatuhan Internal',
+  kasi_spb: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi SPB',
+  kasi_sta: 'Hanya membaca aspirasi yang ditujukan atau didisposisikan ke Kasi STA',
+  pegawai: 'Menyampaikan keluhan atau saran & masukan ke pimpinan/Bidang/Kasubbag/Kasi & pantau laporan sendiri',
 };
 
 export const SUBMISSION_TYPES = ['keluhan', 'saran_masukan'] as const;
@@ -314,13 +394,65 @@ export const HANDLED_BY_ROLES = [
   'Belum Ditentukan',
   'Kepala Kanwil',
   'Administrator',
-  'Bidang SKKI',
   'Bagian Umum',
+  'Kasubbag Kepegawaian',
+  'Kasubbag TURT',
+  'Kasubbag Keuangan',
+  'Kasubbag Penilaian Kinerja',
   'Bidang PPA I',
+  'Kasi PPA IA',
+  'Kasi PPA IB',
+  'Kasi PPA IC',
   'Bidang PPA II',
+  'Kasi PPA IIA',
+  'Kasi PPA IIB',
+  'Kasi PPA IIC',
   'Bidang PAPK',
+  'Kasi ASPLK',
+  'Kasi PSAP',
+  'Kasi PSAPD',
+  'Bidang SKKI',
+  'Kasi Kepatuhan Internal',
+  'Kasi SPB',
+  'Kasi STA',
 ] as const;
 export type HandledByRole = (typeof HANDLED_BY_ROLES)[number];
+
+export const HANDLED_BY_ROLE_GROUPS: ReadonlyArray<{
+  label: string;
+  options: readonly HandledByRole[];
+}> = [
+  {
+    label: 'Status & Pimpinan Kanwil',
+    options: ['Belum Ditentukan', 'Kepala Kanwil', 'Administrator'],
+  },
+  {
+    label: 'Bagian Umum & Subbagian',
+    options: [
+      'Bagian Umum',
+      'Kasubbag Kepegawaian',
+      'Kasubbag TURT',
+      'Kasubbag Keuangan',
+      'Kasubbag Penilaian Kinerja',
+    ],
+  },
+  {
+    label: 'Bidang PPA I & Seksi',
+    options: ['Bidang PPA I', 'Kasi PPA IA', 'Kasi PPA IB', 'Kasi PPA IC'],
+  },
+  {
+    label: 'Bidang PPA II & Seksi',
+    options: ['Bidang PPA II', 'Kasi PPA IIA', 'Kasi PPA IIB', 'Kasi PPA IIC'],
+  },
+  {
+    label: 'Bidang PAPK & Seksi',
+    options: ['Bidang PAPK', 'Kasi ASPLK', 'Kasi PSAP', 'Kasi PSAPD'],
+  },
+  {
+    label: 'Bidang SKKI & Seksi',
+    options: ['Bidang SKKI', 'Kasi Kepatuhan Internal', 'Kasi SPB', 'Kasi STA'],
+  },
+];
 
 export type ResponseRoleLabel =
   | 'Kepala Kanwil'
@@ -330,6 +462,22 @@ export type ResponseRoleLabel =
   | 'Bidang PPA I'
   | 'Bidang PPA II'
   | 'Bidang PAPK'
+  | 'Kasubbag Kepegawaian'
+  | 'Kasubbag TURT'
+  | 'Kasubbag Keuangan'
+  | 'Kasubbag Penilaian Kinerja'
+  | 'Kasi PPA IA'
+  | 'Kasi PPA IB'
+  | 'Kasi PPA IC'
+  | 'Kasi PPA IIA'
+  | 'Kasi PPA IIB'
+  | 'Kasi PPA IIC'
+  | 'Kasi ASPLK'
+  | 'Kasi PSAP'
+  | 'Kasi PSAPD'
+  | 'Kasi Kepatuhan Internal'
+  | 'Kasi SPB'
+  | 'Kasi STA'
   | 'Pegawai Pelapor';
 
 export type ResponseVisibility = 'author' | 'internal';
@@ -542,19 +690,34 @@ export function normalizeAuthPassword(raw: string): string {
 export function roleToUnit(role: AuthorityRole): KanwilUnit {
   switch (role) {
     case 'kepala_kanwil':
-      return 'Kepala Kanwil';
-    case 'bidang_skki':
-      return 'Bidang SKKI';
-    case 'bagian_umum':
-      return 'Bagian Umum';
-    case 'bidang_ppa_1':
-      return 'Bidang PPA I';
-    case 'bidang_ppa_2':
-      return 'Bidang PPA II';
-    case 'bidang_papk':
-      return 'Bidang PAPK';
     case 'admin':
       return 'Kepala Kanwil';
+    case 'bidang_skki':
+    case 'kasi_kepatuhan_internal':
+    case 'kasi_spb':
+    case 'kasi_sta':
+      return 'Bidang SKKI';
+    case 'bagian_umum':
+    case 'kasubbag_kepegawaian':
+    case 'kasubbag_turt':
+    case 'kasubbag_keuangan':
+    case 'kasubbag_penilaian_kinerja':
+      return 'Bagian Umum';
+    case 'bidang_ppa_1':
+    case 'kasi_ppa_1a':
+    case 'kasi_ppa_1b':
+    case 'kasi_ppa_1c':
+      return 'Bidang PPA I';
+    case 'bidang_ppa_2':
+    case 'kasi_ppa_2a':
+    case 'kasi_ppa_2b':
+    case 'kasi_ppa_2c':
+      return 'Bidang PPA II';
+    case 'bidang_papk':
+    case 'kasi_asplk':
+    case 'kasi_psap':
+    case 'kasi_psapd':
+      return 'Bidang PAPK';
     default:
       return 'Bagian Umum';
   }
@@ -722,8 +885,48 @@ export function targetLeadershipQueryValues(unitLabel: string): string[] {
         'Kasi SPB',
         'Kasi STA',
       ];
+    case 'Kasubbag Kepegawaian':
+    case 'Kasubbag TURT':
+    case 'Kasubbag Keuangan':
+    case 'Kasubbag Penilaian Kinerja':
+    case 'Kasi PPA IA':
+    case 'Kasi PPA IB':
+    case 'Kasi PPA IC':
+    case 'Kasi PPA IIA':
+    case 'Kasi PPA IIB':
+    case 'Kasi PPA IIC':
+    case 'Kasi ASPLK':
+    case 'Kasi PSAP':
+    case 'Kasi PSAPD':
+    case 'Kasi Kepatuhan Internal':
+    case 'Kasi SPB':
+    case 'Kasi STA':
+      return [unitLabel];
     default:
       return [unitLabel, `Kepala ${unitLabel}`];
+  }
+}
+
+export function handledByRoleQueryValues(unitLabel: string): string[] {
+  switch (unitLabel) {
+    case 'Bagian Umum':
+      return [
+        'Bagian Umum',
+        'Kasubbag Kepegawaian',
+        'Kasubbag TURT',
+        'Kasubbag Keuangan',
+        'Kasubbag Penilaian Kinerja',
+      ];
+    case 'Bidang PPA I':
+      return ['Bidang PPA I', 'Kasi PPA IA', 'Kasi PPA IB', 'Kasi PPA IC'];
+    case 'Bidang PPA II':
+      return ['Bidang PPA II', 'Kasi PPA IIA', 'Kasi PPA IIB', 'Kasi PPA IIC'];
+    case 'Bidang PAPK':
+      return ['Bidang PAPK', 'Kasi ASPLK', 'Kasi PSAP', 'Kasi PSAPD'];
+    case 'Bidang SKKI':
+      return ['Bidang SKKI', 'Kasi Kepatuhan Internal', 'Kasi SPB', 'Kasi STA'];
+    default:
+      return [unitLabel];
   }
 }
 
@@ -735,50 +938,158 @@ export function matchesUnitLeadershipTarget(
   if (!unitLabel) return false;
   return (
     targetLeadershipQueryValues(unitLabel).includes(targetLeadership) ||
-    handledByRole === unitLabel
+    handledByRoleQueryValues(unitLabel).includes(handledByRole)
   );
 }
 
 export function targetLeadershipToHandledByRole(raw: string): HandledByRole {
-  return targetLeadershipToParentUnit(raw);
+  const normalized = normalizeTargetLeadership(raw);
+  switch (normalized) {
+    case 'Kasubbag Kepegawaian':
+    case 'Kasubbag TURT':
+    case 'Kasubbag Keuangan':
+    case 'Kasubbag Penilaian Kinerja':
+    case 'Kasi PPA IA':
+    case 'Kasi PPA IB':
+    case 'Kasi PPA IC':
+    case 'Kasi PPA IIA':
+    case 'Kasi PPA IIB':
+    case 'Kasi PPA IIC':
+    case 'Kasi ASPLK':
+    case 'Kasi PSAP':
+    case 'Kasi PSAPD':
+    case 'Kasi Kepatuhan Internal':
+    case 'Kasi SPB':
+    case 'Kasi STA':
+      return normalized;
+    default:
+      return targetLeadershipToParentUnit(raw);
+  }
+}
+
+export function isUnitLeadershipJabatan(jabatan?: Jabatan): boolean {
+  if (!jabatan) return false;
+  return jabatan !== 'Pelaksana' && jabatan !== 'Jabatan Fungsional' && jabatan !== 'Kepala Kanwil';
+}
+
+export function isLeadershipJabatan(jabatan?: Jabatan): boolean {
+  if (!jabatan) return false;
+  return jabatan !== 'Pelaksana' && jabatan !== 'Jabatan Fungsional';
+}
+
+export function jabatanForReviewerRole(
+  role: AuthorityRole,
+  fallbackJabatan?: Jabatan
+): Jabatan | undefined {
+  switch (role) {
+    case 'kepala_kanwil':
+      return 'Kepala Kanwil';
+    case 'bagian_umum':
+      return 'Kepala Bagian';
+    case 'bidang_skki':
+    case 'bidang_ppa_1':
+    case 'bidang_ppa_2':
+    case 'bidang_papk':
+      return 'Kepala Bidang';
+    case 'kasubbag_kepegawaian':
+      return 'Kasubbag Kepegawaian';
+    case 'kasubbag_turt':
+      return 'Kasubbag TURT';
+    case 'kasubbag_keuangan':
+      return 'Kasubbag Keuangan';
+    case 'kasubbag_penilaian_kinerja':
+      return 'Kasubbag Penilaian Kinerja';
+    case 'kasi_ppa_1a':
+      return 'Kasi PPA IA';
+    case 'kasi_ppa_1b':
+      return 'Kasi PPA IB';
+    case 'kasi_ppa_1c':
+      return 'Kasi PPA IC';
+    case 'kasi_ppa_2a':
+      return 'Kasi PPA IIA';
+    case 'kasi_ppa_2b':
+      return 'Kasi PPA IIB';
+    case 'kasi_ppa_2c':
+      return 'Kasi PPA IIC';
+    case 'kasi_asplk':
+      return 'Kasi ASPLK';
+    case 'kasi_psap':
+      return 'Kasi PSAP';
+    case 'kasi_psapd':
+      return 'Kasi PSAPD';
+    case 'kasi_kepatuhan_internal':
+      return 'Kasi Kepatuhan Internal';
+    case 'kasi_spb':
+      return 'Kasi SPB';
+    case 'kasi_sta':
+      return 'Kasi STA';
+    case 'pegawai':
+      return fallbackJabatan ?? 'Pelaksana';
+    default:
+      return fallbackJabatan;
+  }
 }
 
 export function suggestedRoleForJabatanAndUnit(
   jabatan?: Jabatan,
   unit?: KanwilUnit
 ): ReviewerRole | null {
-  if (jabatan === 'Kepala Kanwil') return 'kepala_kanwil';
-  if (jabatan === 'Kepala Bagian') {
-    switch (unit) {
-      case 'Bidang SKKI':
-        return 'bidang_skki';
-      case 'Bidang PPA I':
-        return 'bidang_ppa_1';
-      case 'Bidang PPA II':
-        return 'bidang_ppa_2';
-      case 'Bidang PAPK':
-        return 'bidang_papk';
-      default:
-        return 'bagian_umum';
-    }
+  switch (jabatan) {
+    case 'Kepala Kanwil':
+      return 'kepala_kanwil';
+    case 'Kasubbag Kepegawaian':
+      return 'kasubbag_kepegawaian';
+    case 'Kasubbag TURT':
+      return 'kasubbag_turt';
+    case 'Kasubbag Keuangan':
+      return 'kasubbag_keuangan';
+    case 'Kasubbag Penilaian Kinerja':
+      return 'kasubbag_penilaian_kinerja';
+    case 'Kasi PPA IA':
+      return 'kasi_ppa_1a';
+    case 'Kasi PPA IB':
+      return 'kasi_ppa_1b';
+    case 'Kasi PPA IC':
+      return 'kasi_ppa_1c';
+    case 'Kasi PPA IIA':
+      return 'kasi_ppa_2a';
+    case 'Kasi PPA IIB':
+      return 'kasi_ppa_2b';
+    case 'Kasi PPA IIC':
+      return 'kasi_ppa_2c';
+    case 'Kasi ASPLK':
+      return 'kasi_asplk';
+    case 'Kasi PSAP':
+      return 'kasi_psap';
+    case 'Kasi PSAPD':
+      return 'kasi_psapd';
+    case 'Kasi Kepatuhan Internal':
+      return 'kasi_kepatuhan_internal';
+    case 'Kasi SPB':
+      return 'kasi_spb';
+    case 'Kasi STA':
+      return 'kasi_sta';
+    case 'Kepala Bagian':
+    case 'Kepala Bidang':
+    case 'Kepala Subbagian':
+    case 'Kepala Seksi':
+      switch (unit) {
+        case 'Bagian Umum':
+          return 'bagian_umum';
+        case 'Bidang SKKI':
+          return 'bidang_skki';
+        case 'Bidang PPA I':
+          return 'bidang_ppa_1';
+        case 'Bidang PPA II':
+          return 'bidang_ppa_2';
+        case 'Bidang PAPK':
+          return 'bidang_papk';
+        default:
+          return jabatan === 'Kepala Bagian' ? 'bagian_umum' : null;
+      }
+    default:
+      return null;
   }
-  if (jabatan === 'Kepala Bidang') {
-    switch (unit) {
-      case 'Bagian Umum':
-        return 'bagian_umum';
-      case 'Bidang SKKI':
-        return 'bidang_skki';
-      case 'Bidang PPA I':
-        return 'bidang_ppa_1';
-      case 'Bidang PPA II':
-        return 'bidang_ppa_2';
-      case 'Bidang PAPK':
-        return 'bidang_papk';
-      default:
-        return null;
-    }
-  }
-  return null;
 }
 
 export function suggestedUnitForJabatan(jabatan: Jabatan): KanwilUnit | null {
@@ -786,6 +1097,7 @@ export function suggestedUnitForJabatan(jabatan: Jabatan): KanwilUnit | null {
     case 'Kepala Kanwil':
       return 'Kepala Kanwil';
     case 'Kepala Bagian':
+    case 'Kepala Subbagian':
     case 'Kasubbag Kepegawaian':
     case 'Kasubbag TURT':
     case 'Kasubbag Keuangan':
