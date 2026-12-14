@@ -459,8 +459,10 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
               ) : (
                 <>
                   Akan terkirim langsung kepada{' '}
-                  <strong className="font-medium text-slate-700">{targetLeadership}</strong> (dan
-                  dapat dibaca Kepala Kanwil)
+                  <strong className="font-medium text-slate-700">
+                    Pejabat/Pegawai yang dituju
+                  </strong>
+                  .
                 </>
               )}
             </span>
