@@ -20,6 +20,8 @@ export type KanwilUnit = (typeof KANWIL_UNITS)[number];
 export const JABATAN_OPTIONS = [
   'Pelaksana',
   'Jabatan Fungsional',
+  'Kepala Seksi',
+  'Kepala Subbagian',
   'Kepala Bidang',
   'Kepala Bagian',
   'Kepala Kanwil',

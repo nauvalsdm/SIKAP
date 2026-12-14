@@ -114,6 +114,8 @@
           "enum": [
             "Pelaksana",
             "Jabatan Fungsional",
+            "Kepala Seksi",
+            "Kepala Subbagian",
             "Kepala Bidang",
             "Kepala Bagian",
             "Kepala Kanwil"
@@ -271,6 +273,8 @@
           "enum": [
             "Pelaksana",
             "Jabatan Fungsional",
+            "Kepala Seksi",
+            "Kepala Subbagian",
             "Kepala Bidang",
             "Kepala Bagian",
             "Kepala Kanwil"

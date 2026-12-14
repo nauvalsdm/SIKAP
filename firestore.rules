@@ -139,7 +139,7 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
-        (!('jabatan' in data) || data.jabatan in ['Pelaksana', 'Jabatan Fungsional', 'Kepala Bidang', 'Kepala Bagian', 'Kepala Kanwil']) &&
+        (!('jabatan' in data) || data.jabatan in ['Pelaksana', 'Jabatan Fungsional', 'Kepala Seksi', 'Kepala Subbagian', 'Kepala Bidang', 'Kepala Bagian', 'Kepala Kanwil']) &&
         data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -165,7 +165,7 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
         data.role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk', 'pegawai'] &&
         data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
-        (!('jabatan' in data) || data.jabatan in ['Pelaksana', 'Jabatan Fungsional', 'Kepala Bidang', 'Kepala Bagian', 'Kepala Kanwil']) &&
+        (!('jabatan' in data) || data.jabatan in ['Pelaksana', 'Jabatan Fungsional', 'Kepala Seksi', 'Kepala Subbagian', 'Kepala Bidang', 'Kepala Bagian', 'Kepala Kanwil']) &&
         data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
         isValidId(data.createdBy) &&
         data.createdAt is timestamp;

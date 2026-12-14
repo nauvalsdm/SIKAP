@@ -1466,7 +1466,9 @@ export function AccessGovernanceView() {
                       setInviteRole(suggested);
                     } else if (
                       nextJabatan === 'Pelaksana' ||
-                      nextJabatan === 'Jabatan Fungsional'
+                      nextJabatan === 'Jabatan Fungsional' ||
+                      nextJabatan === 'Kepala Seksi' ||
+                      nextJabatan === 'Kepala Subbagian'
                     ) {
                       setInviteRole('pegawai');
                     }
@@ -2362,7 +2364,9 @@ export function AccessGovernanceView() {
                           setEditRole(suggested);
                         } else if (
                           nextJabatan === 'Pelaksana' ||
-                          nextJabatan === 'Jabatan Fungsional'
+                          nextJabatan === 'Jabatan Fungsional' ||
+                          nextJabatan === 'Kepala Seksi' ||
+                          nextJabatan === 'Kepala Subbagian'
                         ) {
                           setEditRole('pegawai');
                         }
