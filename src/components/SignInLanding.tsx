@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Building2, Lock, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
-import { useAuth } from '@/src/contexts/AuthContext';
+import { SESSION_IDLE_TIMEOUT_MINUTES, useAuth } from '@/src/contexts/AuthContext';
 import {
   FIELD_LIMITS,
   JABATAN_GROUPS,
@@ -186,7 +186,8 @@ export function SignInLanding() {
                 <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
                 <span>
                   Masuk menggunakan <strong>Username & Kata Sandi</strong> aplikasi (tanpa akun
-                  Google). Klik <strong>Logout</strong> kapan saja untuk keluar dari aplikasi.
+                  Google). Aplikasi otomatis terlogout jika tidak digunakan selama{' '}
+                  <strong>{SESSION_IDLE_TIMEOUT_MINUTES} menit</strong> atau saat browser ditutup.
                 </span>
               </div>
               <div className="hidden sm:flex items-start gap-2.5 text-xs text-slate-200 leading-relaxed">
@@ -440,7 +441,13 @@ export function SignInLanding() {
                 )}
 
                 {displayedError && (
-                  <div className="p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg leading-relaxed space-y-2">
+                  <div
+                    className={`p-3 text-xs rounded-lg leading-relaxed space-y-2 border ${
+                      displayedError.includes('terlogout otomatis')
+                        ? 'text-amber-900 bg-amber-50 border-amber-200'
+                        : 'text-red-800 bg-red-50 border-red-200'
+                    }`}
+                  >
                     <p>{displayedError}</p>
                     {mode === 'register' &&
                       (displayedError.includes('tab Login') ||

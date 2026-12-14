@@ -58,6 +58,11 @@ import {
   type ReviewerRole,
 } from '@/src/lib/schema';
 
+export const SESSION_IDLE_TIMEOUT_MINUTES = 15;
+const SESSION_IDLE_TIMEOUT_MS = SESSION_IDLE_TIMEOUT_MINUTES * 60 * 1000;
+const SESSION_IDLE_WARNING_MS = 60 * 1000;
+const LAST_ACTIVITY_STORAGE_PREFIX = 'sikap_last_activity_';
+
 interface AuthContextValue {
   authReady: boolean;
   loadingData: boolean;
@@ -76,6 +81,8 @@ interface AuthContextValue {
   reviewerUnitLabel: string | null;
   reviewerRoleLabel: ResponseRoleLabel;
   authError: string | null;
+  idleWarningSeconds: number | null;
+  resetIdleTimer: () => void;
   signInWithUsername: (usernameOrEmail: string, password: string) => Promise<void>;
   registerWithUsername: (input: {
     username: string;
@@ -139,11 +146,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [reviewerRecord, setReviewerRecord] = useState<AuthorizedReviewer | null>(null);
   const [bootstrapAdminUid, setBootstrapAdminUid] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [idleWarningSeconds, setIdleWarningSeconds] = useState<number | null>(null);
 
   const pendingRegistrationRef = useRef<Promise<void> | null>(null);
   const inFlightLoadRef = useRef<{ uid: string; token: symbol; promise: Promise<void> } | null>(
     null
   );
+  const lastActivityMsRef = useRef<number>(Date.now());
+  const lastEventStampRef = useRef<number>(0);
+  const idleSigningOutRef = useRef<boolean>(false);
 
   const loadUserRecords = useCallback(
     async (firebaseUser: User, options?: { force?: boolean }) => {
@@ -617,6 +628,134 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authReady, loadingData, user?.uid]);
 
+  const stampUserActivity = useCallback((uid?: string) => {
+    const now = Date.now();
+    lastActivityMsRef.current = now;
+    lastEventStampRef.current = now;
+    setIdleWarningSeconds((prev) => (prev === null ? prev : null));
+    if (uid) {
+      try {
+        window.sessionStorage.setItem(`${LAST_ACTIVITY_STORAGE_PREFIX}${uid}`, String(now));
+      } catch {
+        // Ignore storage unavailability
+      }
+    }
+  }, []);
+
+  const resetIdleTimer = useCallback(() => {
+    if (!user?.uid) return;
+    stampUserActivity(user.uid);
+  }, [stampUserActivity, user?.uid]);
+
+  // Automatic logout when application is left idle (PC & Mobile, including background/sleep tabs)
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!authReady || !uid) {
+      setIdleWarningSeconds(null);
+      idleSigningOutRef.current = false;
+      return;
+    }
+
+    idleSigningOutRef.current = false;
+    let initialMs = Date.now();
+    try {
+      const storedRaw = window.sessionStorage.getItem(`${LAST_ACTIVITY_STORAGE_PREFIX}${uid}`);
+      if (storedRaw) {
+        const parsed = Number(storedRaw);
+        if (Number.isFinite(parsed) && parsed > 0 && parsed <= initialMs) {
+          initialMs = parsed;
+        }
+      } else {
+        window.sessionStorage.setItem(`${LAST_ACTIVITY_STORAGE_PREFIX}${uid}`, String(initialMs));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    lastActivityMsRef.current = initialMs;
+
+    const performIdleLogout = async () => {
+      if (idleSigningOutRef.current) return;
+      idleSigningOutRef.current = true;
+      setIdleWarningSeconds(null);
+      try {
+        window.sessionStorage.removeItem(`${LAST_ACTIVITY_STORAGE_PREFIX}${uid}`);
+      } catch {
+        // Ignore storage errors
+      }
+      try {
+        await firebaseSignOut(auth);
+      } catch {
+        // Ignore sign-out errors
+      }
+      setBootstrapAdminUid(null);
+      setProfile(null);
+      setReviewerRecord(null);
+      setAuthError(
+        `Sesi Anda terlogout otomatis karena aplikasi tidak digunakan selama ${SESSION_IDLE_TIMEOUT_MINUTES} menit. Silakan login kembali.`
+      );
+    };
+
+    const evaluateIdleState = () => {
+      if (idleSigningOutRef.current) return;
+      const elapsed = Date.now() - lastActivityMsRef.current;
+      const remaining = SESSION_IDLE_TIMEOUT_MS - elapsed;
+      if (remaining <= 0) {
+        void performIdleLogout();
+        return;
+      }
+      if (remaining <= SESSION_IDLE_WARNING_MS) {
+        setIdleWarningSeconds(Math.max(1, Math.ceil(remaining / 1000)));
+      } else {
+        setIdleWarningSeconds((prev) => (prev === null ? prev : null));
+      }
+    };
+
+    const handleUserActivity = () => {
+      if (idleSigningOutRef.current) return;
+      const now = Date.now();
+      if (now - lastEventStampRef.current < 1000) return;
+      // If already expired before this wakeup tap, enforce logout immediately
+      if (now - lastActivityMsRef.current >= SESSION_IDLE_TIMEOUT_MS) {
+        void performIdleLogout();
+        return;
+      }
+      stampUserActivity(uid);
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        evaluateIdleState();
+      }
+    };
+
+    evaluateIdleState();
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      'pointerdown',
+      'keydown',
+      'touchstart',
+      'wheel',
+    ];
+    activityEvents.forEach((evt) => {
+      window.addEventListener(evt, handleUserActivity, { passive: true });
+    });
+    window.addEventListener('scroll', handleUserActivity, { passive: true, capture: true });
+    window.addEventListener('focus', evaluateIdleState);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    const intervalId = window.setInterval(evaluateIdleState, 1000);
+
+    return () => {
+      window.clearInterval(intervalId);
+      activityEvents.forEach((evt) => {
+        window.removeEventListener(evt, handleUserActivity);
+      });
+      window.removeEventListener('scroll', handleUserActivity, { capture: true });
+      window.removeEventListener('focus', evaluateIdleState);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [authReady, stampUserActivity, user?.uid]);
+
   const signInWithUsername = useCallback(async (usernameOrEmail: string, password: string) => {
     setAuthError(null);
     const cleanInput = usernameOrEmail.trim();
@@ -645,12 +784,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await firebaseSignOut(auth);
         throw new Error('Akun ini telah dihapus oleh Admin. Silakan daftar ulang atau hubungi Admin.');
       }
+      stampUserActivity(cred.user.uid);
     } catch (error: unknown) {
       const msg = mapFirebaseAuthError(error);
       setAuthError(msg);
       throw new Error(msg);
     }
-  }, []);
+  }, [stampUserActivity]);
 
   const registerWithUsername = useCallback(
     async (input: {
@@ -670,8 +810,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cleanNip = input.nip.trim();
 
       let usedAuthEmail = defaultAuthEmail;
-      let createdUser: User | null = null;
-      const registrationPromise = (async () => {
+      const registrationPromise = (async (): Promise<User> => {
         let dirStatus: string | null = null;
         let dirAlias = '';
 
@@ -785,7 +924,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        createdUser = cred.user;
         if (cleanName && cred.user.displayName !== cleanName) {
           await updateProfile(cred.user, { displayName: cleanName });
         }
@@ -824,12 +962,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch {
           // Ignore
         }
+        return cred.user;
       })();
 
-      pendingRegistrationRef.current = registrationPromise;
+      const trackingPromise = registrationPromise.then(
+        () => undefined,
+        () => undefined
+      );
+      pendingRegistrationRef.current = trackingPromise;
 
+      let registeredUser: User;
       try {
-        await registrationPromise;
+        registeredUser = await registrationPromise;
       } catch (error: unknown) {
         try {
           window.localStorage.removeItem(`sikap_pending_profile_${usedAuthEmail}`);
@@ -840,16 +984,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(msg);
         throw new Error(msg);
       } finally {
-        if (pendingRegistrationRef.current === registrationPromise) {
+        if (pendingRegistrationRef.current === trackingPromise) {
           pendingRegistrationRef.current = null;
         }
       }
 
-      if (createdUser) {
-        await loadUserRecords(createdUser, { force: true });
-      }
+      stampUserActivity(registeredUser.uid);
+      await loadUserRecords(registeredUser, { force: true });
     },
-    [loadUserRecords]
+    [loadUserRecords, stampUserActivity]
   );
 
   const sendPasswordReset = useCallback(async (usernameOrEmail: string) => {
@@ -1020,6 +1163,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    const activeUid = auth.currentUser?.uid;
+    if (activeUid) {
+      try {
+        window.sessionStorage.removeItem(`${LAST_ACTIVITY_STORAGE_PREFIX}${activeUid}`);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setIdleWarningSeconds(null);
     await firebaseSignOut(auth);
     setProfile(null);
     setReviewerRecord(null);
@@ -1176,6 +1328,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         reviewerUnitLabel,
         reviewerRoleLabel,
         authError,
+        idleWarningSeconds,
+        resetIdleTimer,
         signInWithUsername,
         registerWithUsername,
         sendPasswordReset,

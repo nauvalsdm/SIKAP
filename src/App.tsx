@@ -59,6 +59,8 @@ function WorkspaceShell() {
     isAdmin,
     reviewerUnitLabel,
     reviewerRoleLabel,
+    idleWarningSeconds,
+    resetIdleTimer,
     signOut,
   } = useAuth();
   const canAccessDashboardAspirasi = isAuthorizedReviewer || hasLeadershipJabatanDashboard;
@@ -816,6 +818,31 @@ function WorkspaceShell() {
         </header>
 
         <main className="flex-1 px-4 pt-4 pb-24 sm:p-8 lg:pb-8 max-w-7xl w-full mx-auto">
+          {idleWarningSeconds !== null && (
+            <div
+              role="alert"
+              className="mb-5 sm:mb-6 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950"
+            >
+              <div className="flex items-start gap-2.5">
+                <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold">Aplikasi Tidak Aktif: </span>
+                  <span>
+                    Demi keamanan akun, aplikasi akan terlogout otomatis dalam{' '}
+                    <strong className="font-mono tabular-nums">{idleWarningSeconds} detik</strong>.
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={resetIdleTimer}
+                className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] hover:bg-[#092249] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Tetap Masuk
+              </button>
+            </div>
+          )}
+
           {isAuthorizedReviewer &&
             pendingSlaNotifications.length > 0 &&
             activeTab !== 'inbox' &&

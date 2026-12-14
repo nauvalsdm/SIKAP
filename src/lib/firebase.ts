@@ -1,16 +1,27 @@
 import { getApps, initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import {
+  browserSessionPersistence,
+  getAuth,
+  inMemoryPersistence,
+  initializeAuth,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '@/firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+const existingDefault = getApps().find((item) => item.name === '[DEFAULT]');
+const app = existingDefault ?? initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
+export const auth = existingDefault
+  ? getAuth(app)
+  : initializeAuth(app, { persistence: browserSessionPersistence });
 
 export function getSecondaryAuth() {
   const existing = getApps().find((item) => item.name === 'provisioning');
-  const secondaryApp = existing ?? initializeApp(firebaseConfig, 'provisioning');
-  return getAuth(secondaryApp);
+  if (existing) {
+    return getAuth(existing);
+  }
+  const secondaryApp = initializeApp(firebaseConfig, 'provisioning');
+  return initializeAuth(secondaryApp, { persistence: inMemoryPersistence });
 }
 
 export enum OperationType {

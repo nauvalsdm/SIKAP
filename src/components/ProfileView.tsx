@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, KeyRound, UserCheck } from 'lucide-react';
+import { Check, Clock, KeyRound, UserCheck } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
 import {
   FIELD_LIMITS,
@@ -22,6 +22,8 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
     isFullSubmissionReader,
     isUnitReviewer,
     hasLeadershipJabatanDashboard,
+    idleWarningSeconds,
+    resetIdleTimer,
     saveProfile,
     changeOwnPassword,
     signOut,
@@ -132,6 +134,28 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
       }
     >
       <div className="w-full max-w-xl bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
+        {isOnboarding && idleWarningSeconds !== null && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950"
+          >
+            <div className="flex items-start gap-2.5">
+              <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                Aplikasi tidak aktif. Akan terlogout otomatis dalam{' '}
+                <strong className="font-mono tabular-nums">{idleWarningSeconds} detik</strong>.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={resetIdleTimer}
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] hover:bg-[#092249] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Tetap Masuk
+            </button>
+          </div>
+        )}
+
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
             <UserCheck className="w-4 h-4 text-[#0B2B5C]" />
