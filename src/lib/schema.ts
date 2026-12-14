@@ -118,12 +118,91 @@ export type SubmissionCategory = (typeof SUBMISSION_CATEGORIES)[number];
 export const TARGET_LEADERSHIP_OPTIONS = [
   'Kepala Kanwil',
   'Kepala Bagian Umum',
+  'Kasubbag Kepegawaian',
+  'Kasubbag TURT',
+  'Kasubbag Keuangan',
+  'Kasubbag Penilaian Kinerja',
   'Kepala Bidang PPA I',
+  'Kasi PPA IA',
+  'Kasi PPA IB',
+  'Kasi PPA IC',
   'Kepala Bidang PPA II',
+  'Kasi PPA IIA',
+  'Kasi PPA IIB',
+  'Kasi PPA IIC',
   'Kepala Bidang PAPK',
+  'Kasi ASPLK',
+  'Kasi PSAP',
+  'Kasi PSAPD',
   'Kepala Bidang SKKI',
+  'Kasi Kepatuhan Internal',
+  'Kasi SPB',
+  'Kasi STA',
 ] as const;
 export type TargetLeadership = (typeof TARGET_LEADERSHIP_OPTIONS)[number];
+
+export const TARGET_LEADERSHIP_GROUPS: ReadonlyArray<{
+  label: string;
+  unitKey: 'Kepala Kanwil' | 'Bagian Umum' | 'Bidang PPA I' | 'Bidang PPA II' | 'Bidang PAPK' | 'Bidang SKKI';
+  options: readonly TargetLeadership[];
+}> = [
+  {
+    label: 'Pimpinan Kanwil',
+    unitKey: 'Kepala Kanwil',
+    options: ['Kepala Kanwil'],
+  },
+  {
+    label: 'Bagian Umum',
+    unitKey: 'Bagian Umum',
+    options: [
+      'Kepala Bagian Umum',
+      'Kasubbag Kepegawaian',
+      'Kasubbag TURT',
+      'Kasubbag Keuangan',
+      'Kasubbag Penilaian Kinerja',
+    ],
+  },
+  {
+    label: 'Bidang PPA I',
+    unitKey: 'Bidang PPA I',
+    options: [
+      'Kepala Bidang PPA I',
+      'Kasi PPA IA',
+      'Kasi PPA IB',
+      'Kasi PPA IC',
+    ],
+  },
+  {
+    label: 'Bidang PPA II',
+    unitKey: 'Bidang PPA II',
+    options: [
+      'Kepala Bidang PPA II',
+      'Kasi PPA IIA',
+      'Kasi PPA IIB',
+      'Kasi PPA IIC',
+    ],
+  },
+  {
+    label: 'Bidang PAPK',
+    unitKey: 'Bidang PAPK',
+    options: [
+      'Kepala Bidang PAPK',
+      'Kasi ASPLK',
+      'Kasi PSAP',
+      'Kasi PSAPD',
+    ],
+  },
+  {
+    label: 'Bidang SKKI',
+    unitKey: 'Bidang SKKI',
+    options: [
+      'Kepala Bidang SKKI',
+      'Kasi Kepatuhan Internal',
+      'Kasi SPB',
+      'Kasi STA',
+    ],
+  },
+];
 
 export const LEGACY_TARGET_LEADERSHIP_OPTIONS = [
   'Bagian Umum',
@@ -435,21 +514,118 @@ export function normalizeTargetLeadership(raw: string): TargetLeadership {
       return 'Kepala Bidang PAPK';
     case 'Bidang SKKI':
       return 'Kepala Bidang SKKI';
-    case 'Kepala Bagian Umum':
-    case 'Kepala Bidang PPA I':
-    case 'Kepala Bidang PPA II':
-    case 'Kepala Bidang PAPK':
-    case 'Kepala Bidang SKKI':
     case 'Kepala Kanwil':
+    case 'Kepala Bagian Umum':
+    case 'Kasubbag Kepegawaian':
+    case 'Kasubbag TURT':
+    case 'Kasubbag Keuangan':
+    case 'Kasubbag Penilaian Kinerja':
+    case 'Kepala Bidang PPA I':
+    case 'Kasi PPA IA':
+    case 'Kasi PPA IB':
+    case 'Kasi PPA IC':
+    case 'Kepala Bidang PPA II':
+    case 'Kasi PPA IIA':
+    case 'Kasi PPA IIB':
+    case 'Kasi PPA IIC':
+    case 'Kepala Bidang PAPK':
+    case 'Kasi ASPLK':
+    case 'Kasi PSAP':
+    case 'Kasi PSAPD':
+    case 'Kepala Bidang SKKI':
+    case 'Kasi Kepatuhan Internal':
+    case 'Kasi SPB':
+    case 'Kasi STA':
       return raw;
     default:
       return 'Kepala Kanwil';
   }
 }
 
+export function targetLeadershipToParentUnit(
+  raw: string
+): 'Kepala Kanwil' | 'Bagian Umum' | 'Bidang PPA I' | 'Bidang PPA II' | 'Bidang PAPK' | 'Bidang SKKI' {
+  switch (normalizeTargetLeadership(raw)) {
+    case 'Kepala Bagian Umum':
+    case 'Kasubbag Kepegawaian':
+    case 'Kasubbag TURT':
+    case 'Kasubbag Keuangan':
+    case 'Kasubbag Penilaian Kinerja':
+      return 'Bagian Umum';
+    case 'Kepala Bidang PPA I':
+    case 'Kasi PPA IA':
+    case 'Kasi PPA IB':
+    case 'Kasi PPA IC':
+      return 'Bidang PPA I';
+    case 'Kepala Bidang PPA II':
+    case 'Kasi PPA IIA':
+    case 'Kasi PPA IIB':
+    case 'Kasi PPA IIC':
+      return 'Bidang PPA II';
+    case 'Kepala Bidang PAPK':
+    case 'Kasi ASPLK':
+    case 'Kasi PSAP':
+    case 'Kasi PSAPD':
+      return 'Bidang PAPK';
+    case 'Kepala Bidang SKKI':
+    case 'Kasi Kepatuhan Internal':
+    case 'Kasi SPB':
+    case 'Kasi STA':
+      return 'Bidang SKKI';
+    case 'Kepala Kanwil':
+    default:
+      return 'Kepala Kanwil';
+  }
+}
+
 export function targetLeadershipQueryValues(unitLabel: string): string[] {
-  if (unitLabel === 'Kepala Kanwil') return ['Kepala Kanwil'];
-  return [unitLabel, `Kepala ${unitLabel}`];
+  switch (unitLabel) {
+    case 'Kepala Kanwil':
+      return ['Kepala Kanwil'];
+    case 'Bagian Umum':
+      return [
+        'Kepala Bagian Umum',
+        'Bagian Umum',
+        'Kasubbag Kepegawaian',
+        'Kasubbag TURT',
+        'Kasubbag Keuangan',
+        'Kasubbag Penilaian Kinerja',
+      ];
+    case 'Bidang PPA I':
+      return [
+        'Kepala Bidang PPA I',
+        'Bidang PPA I',
+        'Kasi PPA IA',
+        'Kasi PPA IB',
+        'Kasi PPA IC',
+      ];
+    case 'Bidang PPA II':
+      return [
+        'Kepala Bidang PPA II',
+        'Bidang PPA II',
+        'Kasi PPA IIA',
+        'Kasi PPA IIB',
+        'Kasi PPA IIC',
+      ];
+    case 'Bidang PAPK':
+      return [
+        'Kepala Bidang PAPK',
+        'Bidang PAPK',
+        'Kasi ASPLK',
+        'Kasi PSAP',
+        'Kasi PSAPD',
+      ];
+    case 'Bidang SKKI':
+      return [
+        'Kepala Bidang SKKI',
+        'Bidang SKKI',
+        'Kasi Kepatuhan Internal',
+        'Kasi SPB',
+        'Kasi STA',
+      ];
+    default:
+      return [unitLabel, `Kepala ${unitLabel}`];
+  }
 }
 
 export function matchesUnitLeadershipTarget(
@@ -459,28 +635,13 @@ export function matchesUnitLeadershipTarget(
 ): boolean {
   if (!unitLabel) return false;
   return (
-    targetLeadership === unitLabel ||
-    targetLeadership === `Kepala ${unitLabel}` ||
+    targetLeadershipQueryValues(unitLabel).includes(targetLeadership) ||
     handledByRole === unitLabel
   );
 }
 
 export function targetLeadershipToHandledByRole(raw: string): HandledByRole {
-  switch (normalizeTargetLeadership(raw)) {
-    case 'Kepala Bagian Umum':
-      return 'Bagian Umum';
-    case 'Kepala Bidang PPA I':
-      return 'Bidang PPA I';
-    case 'Kepala Bidang PPA II':
-      return 'Bidang PPA II';
-    case 'Kepala Bidang PAPK':
-      return 'Bidang PAPK';
-    case 'Kepala Bidang SKKI':
-      return 'Bidang SKKI';
-    case 'Kepala Kanwil':
-    default:
-      return 'Kepala Kanwil';
-  }
+  return targetLeadershipToParentUnit(raw);
 }
 
 export function suggestedRoleForJabatanAndUnit(
@@ -521,7 +682,7 @@ export function suggestedRoleForJabatanAndUnit(
   return null;
 }
 
-export const RESPONSE_SLA_DAYS = 3;
+export const RESPONSE_SLA_DAYS = 2;
 export const RESPONSE_SLA_MS = RESPONSE_SLA_DAYS * 24 * 60 * 60 * 1000;
 
 export interface SubmissionSlaInfo {
@@ -616,6 +777,6 @@ export function getSubmissionSlaInfo(
     deadlineDate,
     remainingMs,
     statusLabel: `Tindak lanjuti paling lambat ${RESPONSE_SLA_DAYS} hari (sisa ${remainingText})`,
-    shortLabel: `Batas 3 hari · Sisa ${remainingText}`,
+    shortLabel: `Batas ${RESPONSE_SLA_DAYS} hari · Sisa ${remainingText}`,
   };
 }

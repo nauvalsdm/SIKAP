@@ -36,11 +36,14 @@ import {
   SUBMISSION_STATUSES,
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
-  TARGET_LEADERSHIP_OPTIONS,
+  TARGET_LEADERSHIP_GROUPS,
+  formatIndonesianDateTime,
   formatShortDate,
   getSubmissionSlaInfo,
   normalizeTargetLeadership,
   suggestedRoleForJabatanAndUnit,
+  targetLeadershipQueryValues,
+  targetLeadershipToParentUnit,
   type AuthorizedReviewer,
   type EmployeeProfile,
   type PriorityLevel,
@@ -94,7 +97,7 @@ export function LeadershipInboxView({
   const [typeFilter, setTypeFilter] = useState<'semua' | SubmissionType>('semua');
   const [statusFilter, setStatusFilter] = useState<'Semua' | SubmissionStatus>('Semua');
   const [priorityFilter, setPriorityFilter] = useState<'Semua' | PriorityLevel>('Semua');
-  const [unitFilter, setUnitFilter] = useState<'Semua' | TargetLeadership>('Semua');
+  const [unitFilter, setUnitFilter] = useState<'Semua' | TargetLeadership | `unit:${string}`>('Semua');
   const [unitSourceFilter, setUnitSourceFilter] = useState<'semua' | 'langsung' | 'disposisi'>('semua');
   const [slaOnlyFilter, setSlaOnlyFilter] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -147,25 +150,20 @@ export function LeadershipInboxView({
       return unsubscribe;
     }
 
-    // Bidang / Bagian ONLY read submissions targeted or dispositioned to their unit
+    // Bidang / Bagian ONLY read submissions targeted (including subbagian/seksi) or dispositioned to their unit
     if (isUnitReviewer && reviewerUnitLabel) {
-      const primaryTarget = normalizeTargetLeadership(reviewerUnitLabel);
-      const hasLegacyTarget = primaryTarget !== reviewerUnitLabel;
-
-      let primaryDocs: Submission[] = [];
-      let legacyDocs: Submission[] = [];
+      const targetValues = targetLeadershipQueryValues(reviewerUnitLabel);
+      const targetBuckets = new Map<string, Submission[]>();
+      const readyTargets = new Set<string>();
       let handledDocs: Submission[] = [];
-      let primaryReady = false;
-      let legacyReady = !hasLegacyTarget;
       let handledReady = false;
 
       const mergeAndSet = () => {
         const mergedMap = new Map<string, Submission>();
-        for (const docItem of primaryDocs) {
-          mergedMap.set(docItem.id, docItem);
-        }
-        for (const docItem of legacyDocs) {
-          mergedMap.set(docItem.id, docItem);
+        for (const bucket of targetBuckets.values()) {
+          for (const docItem of bucket) {
+            mergedMap.set(docItem.id, docItem);
+          }
         }
         for (const docItem of handledDocs) {
           mergedMap.set(docItem.id, docItem);
@@ -176,64 +174,46 @@ export function LeadershipInboxView({
           return tb - ta;
         });
         setItems(sorted);
-        if (primaryReady && legacyReady && handledReady) {
+        if (readyTargets.size === targetValues.length && handledReady) {
           setLoading(false);
         }
       };
 
-      const primaryTargetQ = query(
-        collection(db, 'submissions'),
-        where('targetLeadership', '==', primaryTarget),
-        limit(100)
-      );
+      const targetUnsubs = targetValues.map((targetVal) => {
+        const targetQ = query(
+          collection(db, 'submissions'),
+          where('targetLeadership', '==', targetVal),
+          limit(100)
+        );
+        return onSnapshot(
+          targetQ,
+          (snap) => {
+            targetBuckets.set(
+              targetVal,
+              snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<Submission, 'id'>),
+              }))
+            );
+            readyTargets.add(targetVal);
+            mergeAndSet();
+          },
+          (err) => {
+            console.error(`Firestore unit target query error (${targetVal}):`, err);
+            setSnapshotError(
+              err instanceof Error ? err.message : 'Gagal memuat aspirasi tujuan unit.'
+            );
+            readyTargets.add(targetVal);
+            mergeAndSet();
+          }
+        );
+      });
+
       const handledQ = query(
         collection(db, 'submissions'),
         where('handledByRole', '==', reviewerUnitLabel),
         limit(100)
       );
-
-      const unsubPrimary = onSnapshot(
-        primaryTargetQ,
-        (snap) => {
-          primaryDocs = snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<Submission, 'id'>),
-          }));
-          primaryReady = true;
-          mergeAndSet();
-        },
-        (err) => {
-          console.error('Firestore unit target query error:', err);
-          setSnapshotError(
-            err instanceof Error ? err.message : 'Gagal memuat aspirasi tujuan unit.'
-          );
-          primaryReady = true;
-          mergeAndSet();
-        }
-      );
-
-      const unsubLegacy = hasLegacyTarget
-        ? onSnapshot(
-            query(
-              collection(db, 'submissions'),
-              where('targetLeadership', '==', reviewerUnitLabel),
-              limit(100)
-            ),
-            (snap) => {
-              legacyDocs = snap.docs.map((d) => ({
-                id: d.id,
-                ...(d.data() as Omit<Submission, 'id'>),
-              }));
-              legacyReady = true;
-              mergeAndSet();
-            },
-            (err) => {
-              console.error('Firestore unit legacy target query error:', err);
-              legacyReady = true;
-              mergeAndSet();
-            }
-          )
-        : () => {};
 
       const unsubHandled = onSnapshot(
         handledQ,
@@ -256,8 +236,7 @@ export function LeadershipInboxView({
       );
 
       return () => {
-        unsubPrimary();
-        unsubLegacy();
+        targetUnsubs.forEach((unsub) => unsub());
         unsubHandled();
       };
     }
@@ -339,13 +318,16 @@ export function LeadershipInboxView({
       masukan: 0,
     };
 
-    const byTarget: Record<TargetLeadership, number> = {
+    const byTargetGroup: Record<
+      'Kepala Kanwil' | 'Bagian Umum' | 'Bidang PPA I' | 'Bidang PPA II' | 'Bidang PAPK' | 'Bidang SKKI',
+      number
+    > = {
       'Kepala Kanwil': 0,
-      'Kepala Bagian Umum': 0,
-      'Kepala Bidang PPA I': 0,
-      'Kepala Bidang PPA II': 0,
-      'Kepala Bidang PAPK': 0,
-      'Kepala Bidang SKKI': 0,
+      'Bagian Umum': 0,
+      'Bidang PPA I': 0,
+      'Bidang PPA II': 0,
+      'Bidang PAPK': 0,
+      'Bidang SKKI': 0,
     };
 
     const recentByType: Record<SubmissionType, Submission[]> = {
@@ -359,10 +341,8 @@ export function LeadershipInboxView({
       if (recentByType[item.type].length < 3) {
         recentByType[item.type].push(item);
       }
-      const normalizedTarget = normalizeTargetLeadership(item.targetLeadership);
-      if (normalizedTarget in byTarget) {
-        byTarget[normalizedTarget] += 1;
-      }
+      const parentUnit = targetLeadershipToParentUnit(item.targetLeadership);
+      byTargetGroup[parentUnit] += 1;
       if (item.status === 'Menunggu Telaah') {
         waiting += 1;
         if (item.priority === 'Mendesak') urgentWaiting += 1;
@@ -383,7 +363,7 @@ export function LeadershipInboxView({
       urgentWaiting,
       completionRate,
       byType,
-      byTarget,
+      byTargetGroup,
       recentByType,
     };
   }, [items]);
@@ -418,15 +398,26 @@ export function LeadershipInboxView({
       if (statusFilter !== 'Semua' && item.status !== statusFilter) return false;
       if (priorityFilter !== 'Semua' && item.priority !== priorityFilter) return false;
       if (isFullSubmissionReader && unitFilter !== 'Semua') {
-        const matchesHandled =
-          item.handledByRole !== 'Belum Ditentukan' &&
-          item.handledByRole !== 'Administrator' &&
-          normalizeTargetLeadership(item.handledByRole) === unitFilter;
-        const matchesTarget = normalizeTargetLeadership(item.targetLeadership) === unitFilter;
-        if (!matchesHandled && !matchesTarget) return false;
+        if (unitFilter.startsWith('unit:')) {
+          const groupUnit = unitFilter.slice(5);
+          const matchesTargetGroup = targetLeadershipToParentUnit(item.targetLeadership) === groupUnit;
+          const matchesHandledGroup =
+            item.handledByRole !== 'Belum Ditentukan' &&
+            item.handledByRole !== 'Administrator' &&
+            item.handledByRole === groupUnit;
+          if (!matchesTargetGroup && !matchesHandledGroup) return false;
+        } else {
+          const matchesTarget = normalizeTargetLeadership(item.targetLeadership) === unitFilter;
+          const matchesHandled =
+            item.handledByRole !== 'Belum Ditentukan' &&
+            item.handledByRole !== 'Administrator' &&
+            normalizeTargetLeadership(item.handledByRole) === unitFilter;
+          if (!matchesTarget && !matchesHandled) return false;
+        }
       }
       if (isUnitReviewer && unitSourceFilter !== 'semua') {
-        const isDirect = normalizeTargetLeadership(item.targetLeadership) === activeTargetLabel;
+        const directTargets = targetLeadershipQueryValues(activeUnitLabel);
+        const isDirect = directTargets.includes(item.targetLeadership);
         if (unitSourceFilter === 'langsung' && !isDirect) return false;
         if (unitSourceFilter === 'disposisi' && isDirect) return false;
       }
@@ -438,7 +429,7 @@ export function LeadershipInboxView({
       return true;
     });
   }, [
-    activeTargetLabel,
+    activeUnitLabel,
     isFullSubmissionReader,
     isUnitReviewer,
     items,
@@ -666,7 +657,7 @@ export function LeadershipInboxView({
       ) : (
         <>
 
-      {/* 3-Day Follow-up SLA Notification Banner */}
+      {/* 2-Day Follow-up SLA Notification Banner */}
       {slaAlerts.pending.length > 0 && (
         <div
           className={`rounded-xl border p-4 space-y-3 ${
@@ -725,13 +716,13 @@ export function LeadershipInboxView({
               }`}
             >
               {slaOnlyFilter
-                ? 'Menampilkan Antrean 3 Hari (Klik Reset)'
+                ? `Menampilkan Antrean ${RESPONSE_SLA_DAYS} Hari (Klik Reset)`
                 : `Saring Perlu Tindak Lanjut (${slaAlerts.pending.length})`}
             </button>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {slaAlerts.pending.slice(0, 3).map(({ item, sla }) => (
+            {slaAlerts.pending.slice(0, 4).map(({ item, sla }) => (
               <button
                 key={item.id}
                 type="button"
@@ -746,13 +737,23 @@ export function LeadershipInboxView({
                       ? 'text-red-700'
                       : sla.isDueSoon
                         ? 'text-amber-800'
-                        : 'text-slate-500'
+                        : 'text-slate-600'
                   }`}
                 >
                   · {sla.shortLabel}
+                  {sla.deadlineDate ? ` · Batas ${formatIndonesianDateTime(sla.deadlineDate)}` : ''}
                 </span>
               </button>
             ))}
+            {slaAlerts.pending.length > 4 && !slaOnlyFilter && (
+              <button
+                type="button"
+                onClick={() => setSlaOnlyFilter(true)}
+                className="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-[#0B2B5C] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+              >
+                +{slaAlerts.pending.length - 4} lainnya · Lihat Antrean {RESPONSE_SLA_DAYS} Hari
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -896,21 +897,24 @@ export function LeadershipInboxView({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-            {TARGET_LEADERSHIP_OPTIONS.map((unitName) => {
-              const count = analytics.byTarget[unitName];
-              const isActive = unitFilter === unitName;
+            {TARGET_LEADERSHIP_GROUPS.map((group) => {
+              const count = analytics.byTargetGroup[group.unitKey];
+              const groupFilterKey = `unit:${group.unitKey}` as const;
+              const isActive = unitFilter === groupFilterKey;
               return (
                 <button
-                  key={unitName}
+                  key={group.unitKey}
                   type="button"
-                  onClick={() => setUnitFilter(isActive ? 'Semua' : unitName)}
+                  onClick={() => setUnitFilter(isActive ? 'Semua' : groupFilterKey)}
                   className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
                     isActive
                       ? 'border-[#0B2B5C] bg-slate-50'
                       : 'border-slate-200 hover:bg-slate-50/70'
                   }`}
                 >
-                  <div className="text-xs font-medium text-slate-700 truncate">{unitName}</div>
+                  <div className="text-xs font-medium text-slate-700 truncate">
+                    {group.unitKey}
+                  </div>
                   <div className="font-mono text-lg font-semibold text-[#0B2B5C] tabular-nums mt-1">
                     {count}
                   </div>
@@ -979,14 +983,25 @@ export function LeadershipInboxView({
               <select
                 aria-label="Filter Unit Tujuan"
                 value={unitFilter}
-                onChange={(e) => setUnitFilter(e.target.value as 'Semua' | TargetLeadership)}
+                onChange={(e) =>
+                  setUnitFilter(e.target.value as 'Semua' | TargetLeadership | `unit:${string}`)
+                }
                 className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
               >
-                <option value="Semua">Semua Tujuan / Bidang</option>
-                {TARGET_LEADERSHIP_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
+                <option value="Semua">Semua Tujuan / Bidang / Seksi</option>
+                {TARGET_LEADERSHIP_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.unitKey !== 'Kepala Kanwil' && (
+                      <option value={`unit:${group.unitKey}`}>
+                        Seluruh {group.unitKey}
+                      </option>
+                    )}
+                    {group.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             )}
@@ -1005,7 +1020,7 @@ export function LeadershipInboxView({
               >
                 {unitFilter === 'Kepala Kanwil'
                   ? 'Ditujukan ke Kepala Kanwil (Klik: Semua)'
-                  : `Fokus ke Kepala Kanwil (${analytics.byTarget['Kepala Kanwil']})`}
+                  : `Fokus ke Kepala Kanwil (${analytics.byTargetGroup['Kepala Kanwil']})`}
               </button>
             )}
 
@@ -1139,8 +1154,9 @@ export function LeadershipInboxView({
                             ? 'Terkirim langsung ke unit'
                             : 'Menunggu telaah unit tujuan'
                           : isUnitReviewer &&
-                              normalizeTargetLeadership(item.targetLeadership) !==
-                                normalizeTargetLeadership(activeUnitLabel)
+                              !targetLeadershipQueryValues(activeUnitLabel).includes(
+                                item.targetLeadership
+                              )
                             ? `Disposisi ke ${item.handledByRole}`
                             : `Penangan: ${item.handledByRole}`}
                       </div>

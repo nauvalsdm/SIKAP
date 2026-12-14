@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BarChart3,
   Bell,
+  CheckCircle2,
   Clock,
   FilePlus2,
   History,
@@ -20,8 +21,10 @@ import { AuthProvider, useAuth } from '@/src/contexts/AuthContext';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   RESPONSE_SLA_DAYS,
+  formatIndonesianDateTime,
   getSubmissionSlaInfo,
   normalizeTargetLeadership,
+  targetLeadershipQueryValues,
   type Submission,
 } from '@/src/lib/schema';
 import { SignInLanding } from '@/src/components/SignInLanding';
@@ -62,16 +65,17 @@ function WorkspaceShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifSubmissions, setNotifSubmissions] = useState<Submission[]>([]);
+  const [myNotifSubmissions, setMyNotifSubmissions] = useState<Submission[]>([]);
   const [focusedSubmissionId, setFocusedSubmissionId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const autoRoutedUidRef = useRef<string | null>(null);
   const notifContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!isAuthorizedReviewer) return;
+    if (!user) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(timer);
-  }, [isAuthorizedReviewer]);
+  }, [user]);
 
   useEffect(() => {
     if (!notifOpen) return;
@@ -112,20 +116,16 @@ function WorkspaceShell() {
     }
 
     if (isUnitReviewer && reviewerUnitLabel) {
-      let primaryDocs: Submission[] = [];
-      let legacyDocs: Submission[] = [];
+      const targetValues = targetLeadershipQueryValues(reviewerUnitLabel);
+      const targetBuckets = new Map<string, Submission[]>();
       let handledDocs: Submission[] = [];
-
-      const primaryTarget = normalizeTargetLeadership(reviewerUnitLabel);
-      const hasLegacyTarget = primaryTarget !== reviewerUnitLabel;
 
       const mergeAndSet = () => {
         const mergedMap = new Map<string, Submission>();
-        for (const docItem of primaryDocs) {
-          mergedMap.set(docItem.id, docItem);
-        }
-        for (const docItem of legacyDocs) {
-          mergedMap.set(docItem.id, docItem);
+        for (const bucket of targetBuckets.values()) {
+          for (const docItem of bucket) {
+            mergedMap.set(docItem.id, docItem);
+          }
         }
         for (const docItem of handledDocs) {
           mergedMap.set(docItem.id, docItem);
@@ -133,54 +133,39 @@ function WorkspaceShell() {
         setNotifSubmissions(Array.from(mergedMap.values()));
       };
 
-      const primaryTargetQ = query(
-        collection(db, 'submissions'),
-        where('targetLeadership', '==', primaryTarget),
-        limit(100)
-      );
+      const targetUnsubs = targetValues.map((targetVal) => {
+        const targetQ = query(
+          collection(db, 'submissions'),
+          where('targetLeadership', '==', targetVal),
+          limit(100)
+        );
+        return onSnapshot(
+          targetQ,
+          (snap) => {
+            targetBuckets.set(
+              targetVal,
+              snap.docs.map((d) => ({
+                id: d.id,
+                ...(d.data() as Omit<Submission, 'id'>),
+              }))
+            );
+            mergeAndSet();
+          },
+          (err) => {
+            handleFirestoreError(
+              err,
+              OperationType.LIST,
+              `submissions(notifications-target:${targetVal})`
+            );
+          }
+        );
+      });
+
       const handledQ = query(
         collection(db, 'submissions'),
         where('handledByRole', '==', reviewerUnitLabel),
         limit(100)
       );
-
-      const unsubPrimary = onSnapshot(
-        primaryTargetQ,
-        (snap) => {
-          primaryDocs = snap.docs.map((d) => ({
-            id: d.id,
-            ...(d.data() as Omit<Submission, 'id'>),
-          }));
-          mergeAndSet();
-        },
-        (err) => {
-          handleFirestoreError(err, OperationType.LIST, 'submissions(notifications-target)');
-        }
-      );
-
-      const unsubLegacy = hasLegacyTarget
-        ? onSnapshot(
-            query(
-              collection(db, 'submissions'),
-              where('targetLeadership', '==', reviewerUnitLabel),
-              limit(100)
-            ),
-            (snap) => {
-              legacyDocs = snap.docs.map((d) => ({
-                id: d.id,
-                ...(d.data() as Omit<Submission, 'id'>),
-              }));
-              mergeAndSet();
-            },
-            (err) => {
-              handleFirestoreError(
-                err,
-                OperationType.LIST,
-                'submissions(notifications-legacy-target)'
-              );
-            }
-          )
-        : () => {};
 
       const unsubHandled = onSnapshot(
         handledQ,
@@ -197,8 +182,7 @@ function WorkspaceShell() {
       );
 
       return () => {
-        unsubPrimary();
-        unsubLegacy();
+        targetUnsubs.forEach((unsub) => unsub());
         unsubHandled();
       };
     }
@@ -214,6 +198,33 @@ function WorkspaceShell() {
     user,
   ]);
 
+  useEffect(() => {
+    if (!authReady || loadingData || !user || isAuthorizedReviewer) {
+      setMyNotifSubmissions([]);
+      return;
+    }
+
+    const q = query(
+      collection(db, 'submissions'),
+      where('authorId', '==', user.uid),
+      limit(50)
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        setMyNotifSubmissions(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<Submission, 'id'>),
+          }))
+        );
+      },
+      (err) => {
+        handleFirestoreError(err, OperationType.LIST, 'submissions(my-notifications)');
+      }
+    );
+  }, [authReady, isAuthorizedReviewer, loadingData, user]);
+
   const pendingSlaNotifications = useMemo(() => {
     return notifSubmissions
       .map((submission) => ({
@@ -228,6 +239,51 @@ function WorkspaceShell() {
     () => pendingSlaNotifications.filter((entry) => entry.sla.isOverdue).length,
     [pendingSlaNotifications]
   );
+
+  const myResponseNotifications = useMemo(() => {
+    return myNotifSubmissions
+      .map((submission) => ({
+        submission,
+        sla: getSubmissionSlaInfo(submission, nowMs),
+      }))
+      .filter((entry) => entry.submission.hasOfficialResponse || entry.sla.needsFollowUp)
+      .sort((a, b) => {
+        if (a.submission.hasOfficialResponse !== b.submission.hasOfficialResponse) {
+          return a.submission.hasOfficialResponse ? -1 : 1;
+        }
+        return a.sla.remainingMs - b.sla.remainingMs;
+      });
+  }, [myNotifSubmissions, nowMs]);
+
+  const myRespondedCount = useMemo(
+    () => myResponseNotifications.filter((entry) => entry.submission.hasOfficialResponse).length,
+    [myResponseNotifications]
+  );
+
+  const myOverdueCount = useMemo(
+    () =>
+      myResponseNotifications.filter(
+        (entry) => entry.sla.needsFollowUp && entry.sla.isOverdue
+      ).length,
+    [myResponseNotifications]
+  );
+
+  const myPendingSlaCount = useMemo(
+    () => myResponseNotifications.filter((entry) => entry.sla.needsFollowUp).length,
+    [myResponseNotifications]
+  );
+
+  const totalHeaderNotifCount = isAuthorizedReviewer
+    ? pendingSlaNotifications.length
+    : myResponseNotifications.length;
+
+  const headerHasUrgentAlert = isAuthorizedReviewer
+    ? overdueSlaCount > 0
+    : myOverdueCount > 0;
+
+  const headerHasPendingAlert = isAuthorizedReviewer
+    ? pendingSlaNotifications.length > 0
+    : myResponseNotifications.length > 0;
 
   const handleClearFocusedSubmission = useCallback(() => {
     setFocusedSubmissionId(null);
@@ -515,62 +571,72 @@ function WorkspaceShell() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {isAuthorizedReviewer && (
-              <div className="relative" ref={notifContainerRef}>
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((prev) => !prev)}
-                  className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
-                    overdueSlaCount > 0
-                      ? 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
-                      : pendingSlaNotifications.length > 0
-                        ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            <div className="relative" ref={notifContainerRef}>
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                  headerHasUrgentAlert
+                    ? 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
+                    : headerHasPendingAlert
+                      ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+                aria-expanded={notifOpen}
+                aria-label={
+                  isAuthorizedReviewer
+                    ? `Notifikasi Batas Tindak Lanjut ${RESPONSE_SLA_DAYS} Hari`
+                    : `Notifikasi Tanggapan & Batas ${RESPONSE_SLA_DAYS} Hari`
+                }
+              >
+                <Bell className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Notifikasi</span>
+                <span
+                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded ${
+                    headerHasUrgentAlert
+                      ? 'bg-red-700 text-white'
+                      : headerHasPendingAlert
+                        ? 'bg-amber-700 text-white'
+                        : 'bg-slate-200 text-slate-700'
                   }`}
-                  aria-expanded={notifOpen}
-                  aria-label="Notifikasi Batas Tindak Lanjut 3 Hari"
                 >
-                  <Bell className="w-4 h-4 shrink-0" />
-                  <span className="hidden sm:inline">Notifikasi</span>
-                  <span
-                    className={`px-1.5 py-0.5 text-[11px] font-bold rounded ${
-                      overdueSlaCount > 0
-                        ? 'bg-red-700 text-white'
-                        : pendingSlaNotifications.length > 0
-                          ? 'bg-amber-700 text-white'
-                          : 'bg-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {pendingSlaNotifications.length}
-                  </span>
-                </button>
+                  {totalHeaderNotifCount}
+                </span>
+              </button>
 
-                {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg z-40 overflow-hidden">
-                    <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-semibold text-slate-900">
-                          Notifikasi Tindak Lanjut (Maks. {RESPONSE_SLA_DAYS} Hari)
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {pendingSlaNotifications.length === 0
-                            ? 'Semua aspirasi telah ditindaklanjuti.'
-                            : `${pendingSlaNotifications.length} menunggu tanggapan${
-                                overdueSlaCount > 0 ? ` · ${overdueSlaCount} melewati batas` : ''
-                              }`}
-                        </div>
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg z-40 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-900">
+                        {isAuthorizedReviewer
+                          ? `Notifikasi Tindak Lanjut (Maks. ${RESPONSE_SLA_DAYS} Hari)`
+                          : `Notifikasi Tanggapan (Batas ${RESPONSE_SLA_DAYS} Hari)`}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setNotifOpen(false)}
-                        className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                        aria-label="Tutup Notifikasi"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <div className="text-[11px] text-slate-500">
+                        {isAuthorizedReviewer
+                          ? pendingSlaNotifications.length === 0
+                            ? 'Semua aspirasi telah ditindaklanjuti.'
+                            : `${pendingSlaNotifications.length} menunggu tanggapan paling lambat ${RESPONSE_SLA_DAYS} hari${
+                                overdueSlaCount > 0 ? ` · ${overdueSlaCount} melewati batas` : ''
+                              }`
+                          : myResponseNotifications.length === 0
+                            ? 'Belum ada notifikasi tanggapan atau antrean laporan.'
+                            : `${myRespondedCount} ditanggapi resmi · ${myPendingSlaCount} menunggu tindak lanjut`}
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      aria-label="Tutup Notifikasi"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
 
-                    {pendingSlaNotifications.length === 0 ? (
+                  {isAuthorizedReviewer ? (
+                    pendingSlaNotifications.length === 0 ? (
                       <div className="px-4 py-6 text-center text-xs text-slate-500">
                         Tidak ada aspirasi yang mendekati atau melewati batas waktu{' '}
                         {RESPONSE_SLA_DAYS} hari.
@@ -615,15 +681,80 @@ function WorkspaceShell() {
                             </div>
                             <div className="text-[11px] text-slate-500 line-clamp-1">
                               {sla.statusLabel}
+                              {sla.deadlineDate
+                                ? ` · Batas: ${formatIndonesianDateTime(sla.deadlineDate)}`
+                                : ''}
                             </div>
                           </button>
                         ))}
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+                    )
+                  ) : myResponseNotifications.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-xs text-slate-500">
+                      Aspirasi yang Anda sampaikan akan mendapat notifikasi tindak lanjut paling
+                      lambat {RESPONSE_SLA_DAYS} hari.
+                    </div>
+                  ) : (
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                      {myResponseNotifications.slice(0, 12).map(({ submission, sla }) => (
+                        <button
+                          key={submission.id}
+                          type="button"
+                          onClick={() => {
+                            setFocusedSubmissionId(submission.id);
+                            setNotifOpen(false);
+                            setActiveTab('mine');
+                          }}
+                          className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] text-slate-500">
+                              {submission.ticketCode} ·{' '}
+                              {normalizeTargetLeadership(submission.targetLeadership)}
+                            </span>
+                            {submission.hasOfficialResponse ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                Ada Tanggapan Resmi
+                              </span>
+                            ) : (
+                              <span
+                                className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap ${
+                                  sla.isOverdue ? 'text-red-700' : 'text-amber-700'
+                                }`}
+                              >
+                                {sla.isOverdue ? (
+                                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                                ) : (
+                                  <Clock className="w-3 h-3 shrink-0" />
+                                )}
+                                {sla.shortLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-semibold text-slate-900 line-clamp-1">
+                            {submission.title}
+                          </div>
+                          <div className="text-[11px] text-slate-500 line-clamp-1">
+                            {submission.hasOfficialResponse
+                              ? `Tanggapan resmi dari ${
+                                  submission.handledByRole === 'Belum Ditentukan'
+                                    ? normalizeTargetLeadership(submission.targetLeadership)
+                                    : submission.handledByRole
+                                } telah tersedia`
+                              : `${sla.statusLabel}${
+                                  sla.deadlineDate
+                                    ? ` · Batas: ${formatIndonesianDateTime(sla.deadlineDate)}`
+                                    : ''
+                                }`}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             {activeTab !== 'submit' && !isFullSubmissionReader && (
               <button
@@ -638,11 +769,55 @@ function WorkspaceShell() {
         </header>
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+          {isAuthorizedReviewer &&
+            pendingSlaNotifications.length > 0 &&
+            activeTab !== 'inbox' &&
+            activeTab !== 'kakanwil_responses' && (
+              <div
+                className={`mb-6 rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                  overdueSlaCount > 0
+                    ? 'bg-red-50/90 border-red-200 text-red-900'
+                    : 'bg-amber-50/90 border-amber-200 text-amber-950'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {overdueSlaCount > 0 ? (
+                    <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                  ) : (
+                    <Bell className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  )}
+                  <div>
+                    <span className="font-semibold">
+                      Notifikasi Tindak Lanjut Tanggapan (Paling Lambat {RESPONSE_SLA_DAYS} Hari):{' '}
+                    </span>
+                    <span>
+                      {pendingSlaNotifications.length} aspirasi menunggu tanggapan resmi
+                      {overdueSlaCount > 0 ? ` (${overdueSlaCount} melewati batas ${RESPONSE_SLA_DAYS} hari)` : ''}.
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusedSubmissionId(pendingSlaNotifications[0].submission.id);
+                    setActiveTab('inbox');
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] hover:bg-[#092249] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Buka & Tanggapi Sekarang
+                </button>
+              </div>
+            )}
+
           {activeTab === 'submit' && !isFullSubmissionReader && (
             <SubmissionForm onSuccessNavigate={() => setActiveTab('mine')} />
           )}
           {activeTab === 'mine' && !isFullSubmissionReader && (
-            <MySubmissionsView onCreateNew={() => setActiveTab('submit')} />
+            <MySubmissionsView
+              onCreateNew={() => setActiveTab('submit')}
+              focusedSubmissionId={focusedSubmissionId}
+              onClearFocusedSubmission={handleClearFocusedSubmission}
+            />
           )}
           {activeTab === 'inbox' && canAccessDashboardAspirasi && (
             <LeadershipInboxView

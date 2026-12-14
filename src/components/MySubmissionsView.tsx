@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, EyeOff, FileText, Plus, Search, User } from 'lucide-react';
+import { AlertTriangle, Bell, CheckCircle2, Clock, EyeOff, FileText, Plus, Search, User } from 'lucide-react';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
+  RESPONSE_SLA_DAYS,
   SUBMISSION_STATUSES,
+  formatIndonesianDateTime,
   formatShortDate,
   getSubmissionSlaInfo,
   normalizeTargetLeadership,
@@ -16,17 +18,36 @@ import { SubmissionDetailPanel } from '@/src/components/SubmissionDetailPanel';
 
 interface MySubmissionsViewProps {
   onCreateNew: () => void;
+  focusedSubmissionId?: string | null;
+  onClearFocusedSubmission?: () => void;
 }
 
-export function MySubmissionsView({ onCreateNew }: MySubmissionsViewProps) {
+export function MySubmissionsView({
+  onCreateNew,
+  focusedSubmissionId,
+  onClearFocusedSubmission,
+}: MySubmissionsViewProps) {
   const { authReady, user } = useAuth();
   const [items, setItems] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'Semua' | SubmissionStatus>('Semua');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const uid = user?.uid;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (focusedSubmissionId) {
+      setSelectedId(focusedSubmissionId);
+      onClearFocusedSubmission?.();
+    }
+  }, [focusedSubmissionId, onClearFocusedSubmission]);
 
   useEffect(() => {
     if (!authReady || !uid) return;
@@ -79,6 +100,26 @@ export function MySubmissionsView({ onCreateNew }: MySubmissionsViewProps) {
     [items, selectedId]
   );
 
+  const notificationSummary = useMemo(() => {
+    const pending: Array<{ item: Submission; sla: ReturnType<typeof getSubmissionSlaInfo> }> = [];
+    const responded: Submission[] = [];
+    let overdueCount = 0;
+
+    for (const item of items) {
+      if (item.hasOfficialResponse) {
+        responded.push(item);
+      }
+      const sla = getSubmissionSlaInfo(item, nowMs);
+      if (sla.needsFollowUp) {
+        pending.push({ item, sla });
+        if (sla.isOverdue) overdueCount += 1;
+      }
+    }
+
+    pending.sort((a, b) => a.sla.remainingMs - b.sla.remainingMs);
+    return { pending, responded, overdueCount };
+  }, [items, nowMs]);
+
   if (selectedSubmission) {
     return (
       <SubmissionDetailPanel
@@ -111,6 +152,101 @@ export function MySubmissionsView({ onCreateNew }: MySubmissionsViewProps) {
           Sampaikan Baru
         </button>
       </div>
+
+      {!loading && (notificationSummary.pending.length > 0 || notificationSummary.responded.length > 0) && (
+        <div
+          className={`rounded-xl border p-4 space-y-3 ${
+            notificationSummary.overdueCount > 0
+              ? 'bg-red-50/80 border-red-200'
+              : notificationSummary.pending.length > 0
+                ? 'bg-amber-50/80 border-amber-200'
+                : 'bg-emerald-50/80 border-emerald-200'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={`p-2 rounded-lg shrink-0 ${
+                notificationSummary.overdueCount > 0
+                  ? 'bg-red-100 text-red-700'
+                  : notificationSummary.pending.length > 0
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-700'
+              }`}
+            >
+              {notificationSummary.overdueCount > 0 ? (
+                <AlertTriangle className="w-4 h-4" />
+              ) : notificationSummary.pending.length > 0 ? (
+                <Bell className="w-4 h-4" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
+            </div>
+            <div className="space-y-1 text-xs">
+              <div className="font-semibold text-slate-900">
+                Notifikasi Tanggapan & Batas Tindak Lanjut (Paling Lambat {RESPONSE_SLA_DAYS} Hari)
+              </div>
+              <p className="text-slate-700 leading-relaxed">
+                {notificationSummary.responded.length > 0 && (
+                  <>
+                    <strong>{notificationSummary.responded.length} laporan</strong> telah menerima
+                    tanggapan resmi pimpinan.{' '}
+                  </>
+                )}
+                {notificationSummary.pending.length > 0 && (
+                  <>
+                    <strong>{notificationSummary.pending.length} laporan</strong> sedang menunggu
+                    tindak lanjut pimpinan/bidang tujuan dengan batas waktu{' '}
+                    <strong>paling lambat {RESPONSE_SLA_DAYS} hari</strong>
+                    {notificationSummary.overdueCount > 0
+                      ? ` (${notificationSummary.overdueCount} melewati batas ${RESPONSE_SLA_DAYS} hari)`
+                      : ''}
+                    .
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {notificationSummary.responded.slice(0, 2).map((item) => (
+              <button
+                key={`resp-${item.id}`}
+                type="button"
+                onClick={() => setSelectedId(item.id)}
+                className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-white border border-emerald-200 hover:border-[#0B2B5C] rounded-lg text-left transition-colors cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span className="font-mono font-semibold text-[#0B2B5C]">{item.ticketCode}</span>
+                <span className="text-slate-700 truncate max-w-[180px]">{item.title}</span>
+                <span className="font-medium text-emerald-700 shrink-0">· Ada Tanggapan</span>
+              </button>
+            ))}
+            {notificationSummary.pending.slice(0, 3).map(({ item, sla }) => (
+              <button
+                key={`sla-${item.id}`}
+                type="button"
+                onClick={() => setSelectedId(item.id)}
+                className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-white border border-slate-200 hover:border-[#0B2B5C] rounded-lg text-left transition-colors cursor-pointer"
+              >
+                <span className="font-mono font-semibold text-[#0B2B5C]">{item.ticketCode}</span>
+                <span className="text-slate-700 truncate max-w-[180px]">{item.title}</span>
+                <span
+                  className={`font-medium shrink-0 ${
+                    sla.isOverdue
+                      ? 'text-red-700'
+                      : sla.isDueSoon
+                        ? 'text-amber-800'
+                        : 'text-slate-600'
+                  }`}
+                >
+                  · {sla.shortLabel}
+                  {sla.deadlineDate ? ` (${formatIndonesianDateTime(sla.deadlineDate)})` : ''}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Filters Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -258,7 +394,7 @@ export function MySubmissionsView({ onCreateNew }: MySubmissionsViewProps) {
                     <td className="py-3.5 px-4 align-top whitespace-nowrap">
                       <StatusLabel status={item.status} />
                       {(() => {
-                        const sla = getSubmissionSlaInfo(item);
+                        const sla = getSubmissionSlaInfo(item, nowMs);
                         if (!sla.needsFollowUp) return null;
                         return (
                           <div

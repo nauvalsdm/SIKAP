@@ -11,10 +11,11 @@ import {
   SUBMISSION_CATEGORIES,
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
-  TARGET_LEADERSHIP_OPTIONS,
+  TARGET_LEADERSHIP_GROUPS,
   formatIndonesianDateTime,
   generateSafeId,
   generateTicketCode,
+  targetLeadershipToParentUnit,
   type PriorityLevel,
   type SubmissionCategory,
   type SubmissionType,
@@ -124,18 +125,25 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
               Penyampaian Berhasil Dikirim
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Aspirasi Anda telah terkirim dan masuk ke{' '}
-              <strong className="font-semibold text-slate-900">Dashboard Aspirasi</strong> milik{' '}
-              <strong className="font-semibold text-slate-900">{lastTarget}</strong>
-              {lastTarget !== 'Kepala Kanwil' ? (
+              Aspirasi Anda untuk{' '}
+              <strong className="font-semibold text-slate-900">{lastTarget}</strong> telah
+              terkirim dan masuk ke{' '}
+              <strong className="font-semibold text-slate-900">Dashboard Aspirasi</strong>{' '}
+              {lastTarget === 'Kepala Kanwil' ? (
                 <>
-                  {' '}
+                  <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>. Bidang
+                  atau Bagian lain tidak dapat membaca laporan ini.
+                </>
+              ) : (
+                <>
+                  milik{' '}
+                  <strong className="font-semibold text-slate-900">
+                    {targetLeadershipToParentUnit(lastTarget)}
+                  </strong>{' '}
                   (serta dapat dipantau oleh{' '}
                   <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>). Bidang
                   atau Bagian lain tidak dapat membaca laporan ini.
                 </>
-              ) : (
-                '. Bidang atau Bagian lain tidak dapat membaca laporan ini.'
               )}
             </p>
           </div>
@@ -262,16 +270,20 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
               onChange={(e) => setTargetLeadership(e.target.value as TargetLeadership)}
               className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             >
-              {TARGET_LEADERSHIP_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
+              {TARGET_LEADERSHIP_GROUPS.map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.options.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
             <p className="mt-1 text-[11px] text-slate-500">
               {targetLeadership === 'Kepala Kanwil'
                 ? 'Masuk ke Dashboard Aspirasi Kepala Kanwil. Bidang / Bagian lain tidak dapat membaca laporan ini.'
-                : `Masuk ke Dashboard Aspirasi ${targetLeadership} (serta dapat dipantau Kepala Kanwil). Bidang / Bagian lain tidak dapat membaca laporan ini.`}
+                : `Masuk ke Dashboard Aspirasi ${targetLeadershipToParentUnit(targetLeadership)} untuk ${targetLeadership} (serta dapat dipantau Kepala Kanwil). Bidang / Bagian lain tidak dapat membaca laporan ini.`}
             </p>
           </div>
         </div>

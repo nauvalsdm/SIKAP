@@ -31,7 +31,7 @@ import {
   PRIORITY_LEVELS,
   RESPONSE_SLA_DAYS,
   SUBMISSION_STATUSES,
-  TARGET_LEADERSHIP_OPTIONS,
+  TARGET_LEADERSHIP_GROUPS,
   formatIndonesianDate,
   formatIndonesianDateTime,
   generateSafeId,
@@ -175,7 +175,14 @@ export function SubmissionDetailPanel({
             reviewerUnitLabel
           ))));
 
-  const slaInfo = getSubmissionSlaInfo(submission);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const slaInfo = getSubmissionSlaInfo(submission, nowMs);
 
   const canModifyTriage =
     mode === 'leadership' &&
@@ -875,10 +882,14 @@ export function SubmissionDetailPanel({
                   }}
                   className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                 >
-                  {TARGET_LEADERSHIP_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
+                  {TARGET_LEADERSHIP_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.options.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
                 {targetFeedback && (

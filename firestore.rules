@@ -71,28 +71,54 @@ service cloud.firestore {
     function matchesUnitTarget(subData) {
       return hasReviewerDoc() && (
         (reviewerRole() == 'bagian_umum' && (
-          subData.targetLeadership == 'Kepala Bagian Umum' ||
-          subData.targetLeadership == 'Bagian Umum' ||
+          subData.targetLeadership in [
+            'Kepala Bagian Umum',
+            'Bagian Umum',
+            'Kasubbag Kepegawaian',
+            'Kasubbag TURT',
+            'Kasubbag Keuangan',
+            'Kasubbag Penilaian Kinerja'
+          ] ||
           subData.handledByRole == 'Bagian Umum'
         )) ||
         (reviewerRole() == 'bidang_ppa_1' && (
-          subData.targetLeadership == 'Kepala Bidang PPA I' ||
-          subData.targetLeadership == 'Bidang PPA I' ||
+          subData.targetLeadership in [
+            'Kepala Bidang PPA I',
+            'Bidang PPA I',
+            'Kasi PPA IA',
+            'Kasi PPA IB',
+            'Kasi PPA IC'
+          ] ||
           subData.handledByRole == 'Bidang PPA I'
         )) ||
         (reviewerRole() == 'bidang_ppa_2' && (
-          subData.targetLeadership == 'Kepala Bidang PPA II' ||
-          subData.targetLeadership == 'Bidang PPA II' ||
+          subData.targetLeadership in [
+            'Kepala Bidang PPA II',
+            'Bidang PPA II',
+            'Kasi PPA IIA',
+            'Kasi PPA IIB',
+            'Kasi PPA IIC'
+          ] ||
           subData.handledByRole == 'Bidang PPA II'
         )) ||
         (reviewerRole() == 'bidang_papk' && (
-          subData.targetLeadership == 'Kepala Bidang PAPK' ||
-          subData.targetLeadership == 'Bidang PAPK' ||
+          subData.targetLeadership in [
+            'Kepala Bidang PAPK',
+            'Bidang PAPK',
+            'Kasi ASPLK',
+            'Kasi PSAP',
+            'Kasi PSAPD'
+          ] ||
           subData.handledByRole == 'Bidang PAPK'
         )) ||
         (reviewerRole() == 'bidang_skki' && (
-          subData.targetLeadership == 'Kepala Bidang SKKI' ||
-          subData.targetLeadership == 'Bidang SKKI' ||
+          subData.targetLeadership in [
+            'Kepala Bidang SKKI',
+            'Bidang SKKI',
+            'Kasi Kepatuhan Internal',
+            'Kasi SPB',
+            'Kasi STA'
+          ] ||
           subData.handledByRole == 'Bidang SKKI'
         ))
       );
@@ -196,10 +222,26 @@ service cloud.firestore {
         data.targetLeadership in [
           'Kepala Kanwil',
           'Kepala Bagian Umum',
+          'Kasubbag Kepegawaian',
+          'Kasubbag TURT',
+          'Kasubbag Keuangan',
+          'Kasubbag Penilaian Kinerja',
           'Kepala Bidang PPA I',
+          'Kasi PPA IA',
+          'Kasi PPA IB',
+          'Kasi PPA IC',
           'Kepala Bidang PPA II',
+          'Kasi PPA IIA',
+          'Kasi PPA IIB',
+          'Kasi PPA IIC',
           'Kepala Bidang PAPK',
+          'Kasi ASPLK',
+          'Kasi PSAP',
+          'Kasi PSAPD',
           'Kepala Bidang SKKI',
+          'Kasi Kepatuhan Internal',
+          'Kasi SPB',
+          'Kasi STA',
           'Bidang SKKI',
           'Bagian Umum',
           'Bidang PPA I',
@@ -384,10 +426,26 @@ service cloud.firestore {
         incoming().targetLeadership in [
           'Kepala Kanwil',
           'Kepala Bagian Umum',
+          'Kasubbag Kepegawaian',
+          'Kasubbag TURT',
+          'Kasubbag Keuangan',
+          'Kasubbag Penilaian Kinerja',
           'Kepala Bidang PPA I',
+          'Kasi PPA IA',
+          'Kasi PPA IB',
+          'Kasi PPA IC',
           'Kepala Bidang PPA II',
+          'Kasi PPA IIA',
+          'Kasi PPA IIB',
+          'Kasi PPA IIC',
           'Kepala Bidang PAPK',
-          'Kepala Bidang SKKI'
+          'Kasi ASPLK',
+          'Kasi PSAP',
+          'Kasi PSAPD',
+          'Kepala Bidang SKKI',
+          'Kasi Kepatuhan Internal',
+          'Kasi SPB',
+          'Kasi STA'
         ] &&
         incoming().authorId == request.auth.uid &&
         incoming().status == 'Menunggu Telaah' &&

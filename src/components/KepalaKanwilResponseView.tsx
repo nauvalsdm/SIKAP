@@ -33,6 +33,7 @@ import {
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
   formatIndonesianDate,
+  formatIndonesianDateTime,
   formatShortDate,
   generateSafeId,
   getSubmissionSlaInfo,
@@ -470,7 +471,7 @@ export function KepalaKanwilResponseView({
         </p>
       </div>
 
-      {/* 3-Day SLA Notification Banner */}
+      {/* 2-Day SLA Notification Banner */}
       {slaAlerts.pending.length > 0 && (
         <div
           className={`rounded-xl border p-4 space-y-2.5 ${
@@ -498,7 +499,7 @@ export function KepalaKanwilResponseView({
                   {slaAlerts.pending.length} laporan perlu tanggapan resmi & tindak lanjut paling
                   lambat {RESPONSE_SLA_DAYS} hari
                   {slaAlerts.overdueCount > 0
-                    ? ` (${slaAlerts.overdueCount} sudah melewati batas 3 hari)`
+                    ? ` (${slaAlerts.overdueCount} sudah melewati batas ${RESPONSE_SLA_DAYS} hari)`
                     : ''}
                   .
                 </p>
@@ -513,7 +514,7 @@ export function KepalaKanwilResponseView({
             </button>
           </div>
           <div className="flex flex-wrap gap-2">
-            {slaAlerts.pending.slice(0, 3).map(({ item, sla }) => (
+            {slaAlerts.pending.slice(0, 4).map(({ item, sla }) => (
               <button
                 key={item.id}
                 type="button"
@@ -528,6 +529,7 @@ export function KepalaKanwilResponseView({
                   }`}
                 >
                   · {sla.shortLabel}
+                  {sla.deadlineDate ? ` · Batas ${formatIndonesianDateTime(sla.deadlineDate)}` : ''}
                 </span>
               </button>
             ))}
