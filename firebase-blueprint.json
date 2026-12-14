@@ -114,6 +114,22 @@
           "enum": [
             "Pelaksana",
             "Jabatan Fungsional",
+            "Kasubbag Kepegawaian",
+            "Kasubbag TURT",
+            "Kasubbag Keuangan",
+            "Kasubbag Penilaian Kinerja",
+            "Kasi PPA IA",
+            "Kasi PPA IB",
+            "Kasi PPA IC",
+            "Kasi PPA IIA",
+            "Kasi PPA IIB",
+            "Kasi PPA IIC",
+            "Kasi Kepatuhan Internal",
+            "Kasi SPB",
+            "Kasi STA",
+            "Kasi ASPLK",
+            "Kasi PSAP",
+            "Kasi PSAPD",
             "Kepala Seksi",
             "Kepala Subbagian",
             "Kepala Bidang",
@@ -273,6 +289,22 @@
           "enum": [
             "Pelaksana",
             "Jabatan Fungsional",
+            "Kasubbag Kepegawaian",
+            "Kasubbag TURT",
+            "Kasubbag Keuangan",
+            "Kasubbag Penilaian Kinerja",
+            "Kasi PPA IA",
+            "Kasi PPA IB",
+            "Kasi PPA IC",
+            "Kasi PPA IIA",
+            "Kasi PPA IIB",
+            "Kasi PPA IIC",
+            "Kasi Kepatuhan Internal",
+            "Kasi SPB",
+            "Kasi STA",
+            "Kasi ASPLK",
+            "Kasi PSAP",
+            "Kasi PSAPD",
             "Kepala Seksi",
             "Kepala Subbagian",
             "Kepala Bidang",
@@ -312,7 +344,7 @@
     },
     "Submission": {
       "title": "Submission",
-      "description": "Keluhan, saran, atau masukan pegawai. Dapat dibaca oleh Kepala Kanwil & Admin, serta Bidang/Bagian sesuai pilihan pegawai.",
+      "description": "Keluhan maupun saran & masukan pegawai. Dapat dibaca oleh Kepala Kanwil & Admin, serta Bidang/Bagian sesuai pilihan pegawai.",
       "type": "object",
       "properties": {
         "ticketCode": {
@@ -348,7 +380,7 @@
         "type": {
           "type": "string",
           "description": "Jenis penyampaian.",
-          "enum": ["keluhan", "saran", "masukan"]
+          "enum": ["keluhan", "saran_masukan", "saran", "masukan"]
         },
         "category": {
           "type": "string",
@@ -364,7 +396,7 @@
         },
         "targetLeadership": {
           "type": "string",
-          "description": "Tujuan unit Pimpinan/Bagian/Bidang/Subbagian/Seksi yang dipilih pegawai.",
+          "description": "Tujuan unit Pimpinan/Bagian/Bidang/Subbagian/Seksi atau arahan pimpinan yang dipilih pegawai.",
           "enum": [
             "Kepala Kanwil",
             "Kepala Bagian Umum",
@@ -388,6 +420,7 @@
             "Kasi Kepatuhan Internal",
             "Kasi SPB",
             "Kasi STA",
+            "Tidak yakin / Mohon diarahkan",
             "Bidang SKKI",
             "Bagian Umum",
             "Bidang PPA I",
@@ -402,13 +435,13 @@
         },
         "title": {
           "type": "string",
-          "description": "Ringkasan judul keluhan, saran, atau masukan.",
-          "minLength": 5,
+          "description": "Judul ringkas opsional (arsip laporan terdahulu).",
+          "minLength": 0,
           "maxLength": 160
         },
         "description": {
           "type": "string",
-          "description": "Uraian lengkap keluhan, saran, atau masukan.",
+          "description": "Uraian lengkap keluhan maupun saran & masukan.",
           "minLength": 15,
           "maxLength": 4000
         },
@@ -467,7 +500,6 @@
         "category",
         "targetLeadership",
         "priority",
-        "title",
         "description",
         "status",
         "handledByRole",

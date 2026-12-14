@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   CheckCircle2,
   Clock,
@@ -32,11 +33,14 @@ import {
   SUBMISSION_STATUSES,
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
+  UNCERTAIN_TARGET_LEADERSHIP,
   formatIndonesianDate,
   formatIndonesianDateTime,
   formatShortDate,
   generateSafeId,
+  getSubmissionExcerpt,
   getSubmissionSlaInfo,
+  normalizeSubmissionType,
   normalizeTargetLeadership,
   targetLeadershipToHandledByRole,
   type HandledByRole,
@@ -76,6 +80,7 @@ export function KepalaKanwilResponseView({
   const [typeFilter, setTypeFilter] = useState<'semua' | SubmissionType>('semua');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -90,6 +95,7 @@ export function KepalaKanwilResponseView({
       setTypeFilter('semua');
       setSearchQuery('');
       setSelectedId(focusedSubmissionId);
+      setMobileShowDetail(true);
       onClearFocusedSubmission?.();
     }
   }, [focusedSubmissionId, onClearFocusedSubmission]);
@@ -136,12 +142,14 @@ export function KepalaKanwilResponseView({
     return unsubscribe;
   }, [authReady, isFullSubmissionReader, user]);
 
-  // Filter aspirations addressed to Kepala Kanwil (default) or all units
+  // Filter aspirations addressed to Kepala Kanwil / Tidak yakin (default) or all units
   const kepalaKanwilOnlyCount = useMemo(
     () =>
       allSubmissions.filter(
         (item) =>
-          item.targetLeadership === 'Kepala Kanwil' || item.handledByRole === 'Kepala Kanwil'
+          item.targetLeadership === 'Kepala Kanwil' ||
+          item.targetLeadership === UNCERTAIN_TARGET_LEADERSHIP ||
+          item.handledByRole === 'Kepala Kanwil'
       ).length,
     [allSubmissions]
   );
@@ -150,7 +158,9 @@ export function KepalaKanwilResponseView({
     if (targetScope === 'semua') return allSubmissions;
     return allSubmissions.filter(
       (item) =>
-        item.targetLeadership === 'Kepala Kanwil' || item.handledByRole === 'Kepala Kanwil'
+        item.targetLeadership === 'Kepala Kanwil' ||
+        item.targetLeadership === UNCERTAIN_TARGET_LEADERSHIP ||
+        item.handledByRole === 'Kepala Kanwil'
     );
   }, [allSubmissions, targetScope]);
 
@@ -158,8 +168,7 @@ export function KepalaKanwilResponseView({
     let pendingResponse = 0;
     let responded = 0;
     let keluhan = 0;
-    let saran = 0;
-    let masukan = 0;
+    let saranMasukan = 0;
 
     for (const item of scopedItems) {
       if (item.hasOfficialResponse) {
@@ -167,9 +176,11 @@ export function KepalaKanwilResponseView({
       } else {
         pendingResponse += 1;
       }
-      if (item.type === 'keluhan') keluhan += 1;
-      if (item.type === 'saran') saran += 1;
-      if (item.type === 'masukan') masukan += 1;
+      if (normalizeSubmissionType(item.type) === 'keluhan') {
+        keluhan += 1;
+      } else {
+        saranMasukan += 1;
+      }
     }
 
     return {
@@ -177,8 +188,7 @@ export function KepalaKanwilResponseView({
       pendingResponse,
       responded,
       keluhan,
-      saran,
-      masukan,
+      saranMasukan,
     };
   }, [scopedItems]);
 
@@ -204,10 +214,10 @@ export function KepalaKanwilResponseView({
     return scopedItems.filter((item) => {
       if (responseFilter === 'belum' && item.hasOfficialResponse) return false;
       if (responseFilter === 'sudah' && !item.hasOfficialResponse) return false;
-      if (typeFilter !== 'semua' && item.type !== typeFilter) return false;
+      if (typeFilter !== 'semua' && normalizeSubmissionType(item.type) !== typeFilter) return false;
       if (qLower) {
         const normalizedTarget = normalizeTargetLeadership(item.targetLeadership);
-        const hay = `${item.ticketCode} ${item.title} ${item.description} ${item.senderDisplayName} ${item.senderUnit} ${item.category} ${normalizedTarget} ${item.handledByRole}`.toLowerCase();
+        const hay = `${item.ticketCode} ${item.title ?? ''} ${item.description} ${item.senderDisplayName} ${item.senderUnit} ${item.category} ${normalizedTarget} ${item.handledByRole}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
@@ -462,12 +472,13 @@ export function KepalaKanwilResponseView({
           <MessageSquare className="w-3.5 h-3.5" />
           <span>Menu Kepala Kanwil · Tanggapan Resmi · Peran: {reviewerRoleLabel}</span>
         </div>
-        <h1 className="font-display text-2xl font-bold text-slate-900">
+        <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
           Aspirasi & Tanggapan Resmi Kepala Kanwil
         </h1>
         <p className="text-sm text-slate-600">
-          Menampilkan keluhan, saran, dan masukan dari pegawai yang ditujukan kepada Kepala Kanwil
-          untuk ditelaah dan dikirimkan tanggapan resmi paling lambat {RESPONSE_SLA_DAYS} hari.
+          Menampilkan keluhan maupun saran &amp; masukan dari pegawai yang ditujukan kepada Kepala
+          Kanwil atau memerlukan arahan disposisi untuk ditindaklanjuti paling lambat{' '}
+          {RESPONSE_SLA_DAYS} hari.
         </p>
       </div>
 
@@ -508,7 +519,7 @@ export function KepalaKanwilResponseView({
             <button
               type="button"
               onClick={() => setResponseFilter('belum')}
-              className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto px-3 py-2 min-h-[40px] text-xs font-semibold bg-white border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Fokus Belum Ditanggapi ({stats.pendingResponse})
             </button>
@@ -518,11 +529,20 @@ export function KepalaKanwilResponseView({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setSelectedId(item.id)}
-                className="inline-flex items-center gap-2 px-3 py-1 text-xs bg-white border border-slate-200 hover:border-[#0B2B5C] rounded-lg transition-colors cursor-pointer"
+                onClick={() => {
+                  setSelectedId(item.id);
+                  setMobileShowDetail(true);
+                }}
+                className="w-full sm:w-auto inline-flex flex-wrap items-center justify-between sm:justify-start gap-x-2 gap-y-1 px-3 py-1.5 min-h-[40px] text-xs text-left bg-white border border-slate-200 hover:border-[#0B2B5C] rounded-lg transition-colors cursor-pointer"
               >
-                <span className="font-mono font-semibold text-[#0B2B5C]">{item.ticketCode}</span>
-                <span className="text-slate-700 truncate max-w-[180px]">{item.title}</span>
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <span className="font-mono font-semibold text-[#0B2B5C] shrink-0">
+                    {item.ticketCode}
+                  </span>
+                  <span className="text-slate-700 truncate max-w-[160px] sm:max-w-[180px]">
+                    {getSubmissionExcerpt(item, 60)}
+                  </span>
+                </span>
                 <span
                   className={`font-medium shrink-0 ${
                     sla.isOverdue ? 'text-red-700' : 'text-amber-800'
@@ -538,14 +558,14 @@ export function KepalaKanwilResponseView({
       )}
 
       {/* 3-Column Summary KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
           <div className="text-xs font-medium text-slate-500">Total untuk Kepala Kanwil</div>
           <div className="font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {stats.total}
           </div>
           <div className="text-[11px] text-slate-400">
-            Keluhan: {stats.keluhan} · Saran: {stats.saran} · Masukan: {stats.masukan}
+            Keluhan: {stats.keluhan} · Saran &amp; Masukan: {stats.saranMasukan}
           </div>
         </div>
 
@@ -557,7 +577,7 @@ export function KepalaKanwilResponseView({
           <div className="text-[11px] text-slate-400">Belum mendapat balasan resmi ke pelapor</div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
+        <div className="col-span-2 sm:col-span-1 bg-white border border-slate-200 rounded-xl p-4 space-y-1">
           <div className="text-xs font-medium text-slate-500">Sudah Ditanggapi Resmi</div>
           <div className="font-mono text-2xl font-semibold text-emerald-800 tabular-nums">
             {stats.responded}
@@ -569,11 +589,11 @@ export function KepalaKanwilResponseView({
       {/* Filter Bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full">
             <button
               type="button"
               onClick={() => setTargetScope('kakanwil')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 targetScope === 'kakanwil'
                   ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                   : 'text-slate-600 hover:text-slate-900'
@@ -584,7 +604,7 @@ export function KepalaKanwilResponseView({
             <button
               type="button"
               onClick={() => setTargetScope('semua')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 targetScope === 'semua'
                   ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                   : 'text-slate-600 hover:text-slate-900'
@@ -594,7 +614,7 @@ export function KepalaKanwilResponseView({
             </button>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full">
             {(
               [
                 { id: 'semua', label: `Semua (${stats.total})` },
@@ -608,7 +628,7 @@ export function KepalaKanwilResponseView({
                   key={tab.id}
                   type="button"
                   onClick={() => setResponseFilter(tab.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
@@ -620,7 +640,7 @@ export function KepalaKanwilResponseView({
             })}
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full">
             {(['semua', ...SUBMISSION_TYPES] as const).map((t) => {
               const active = typeFilter === t;
               return (
@@ -628,7 +648,7 @@ export function KepalaKanwilResponseView({
                   key={t}
                   type="button"
                   onClick={() => setTypeFilter(t)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
@@ -647,8 +667,8 @@ export function KepalaKanwilResponseView({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari tiket, judul, isi, pelapor..."
-            className="w-full pl-9 pr-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+            placeholder="Cari tiket, uraian, pelapor..."
+            className="w-full pl-9 pr-3.5 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
           />
         </div>
       </div>
@@ -656,7 +676,7 @@ export function KepalaKanwilResponseView({
       {/* Master-Detail Workspace */}
       {loadingList ? (
         <div className="bg-white border border-slate-200 rounded-xl p-8 text-sm text-slate-500">
-          Memuat keluhan, saran, dan masukan untuk Kepala Kanwil...
+          Memuat keluhan maupun saran &amp; masukan untuk Kepala Kanwil...
         </div>
       ) : filteredItems.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-3">
@@ -668,21 +688,28 @@ export function KepalaKanwilResponseView({
           </h2>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
             {scopedItems.length === 0
-              ? 'Belum ada keluhan, saran, atau masukan yang ditujukan kepada Kepala Kanwil.'
+              ? 'Belum ada keluhan maupun saran & masukan yang ditujukan kepada Kepala Kanwil.'
               : 'Tidak ada data yang sesuai dengan filter tanggapan atau pencarian saat ini.'}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Queue */}
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200">
+          <div
+            className={`${
+              mobileShowDetail && selectedSubmission ? 'hidden lg:block' : 'block'
+            } lg:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200`}
+          >
             {filteredItems.map((item) => {
               const isSelected = selectedSubmission?.id === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setSelectedId(item.id)}
+                  onClick={() => {
+                    setSelectedId(item.id);
+                    setMobileShowDetail(true);
+                  }}
                   className={`w-full p-4 text-left transition-colors cursor-pointer space-y-1.5 ${
                     isSelected ? 'bg-slate-50 border-l-4 border-l-[#0B2B5C]' : 'hover:bg-slate-50/70'
                   }`}
@@ -702,12 +729,20 @@ export function KepalaKanwilResponseView({
                     </span>
                   </div>
 
-                  <div className="font-semibold text-sm text-slate-900 line-clamp-1">
-                    {item.title}
-                  </div>
-                  <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                    {item.description}
-                  </p>
+                  {item.title?.trim() ? (
+                    <>
+                      <div className="font-semibold text-sm text-slate-900 line-clamp-1">
+                        {item.title}
+                      </div>
+                      <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                        {item.description}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm font-medium text-slate-900 line-clamp-2 leading-relaxed">
+                      {item.description}
+                    </p>
+                  )}
 
                   <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <span className="inline-flex items-center gap-1 text-slate-600 truncate">
@@ -752,9 +787,22 @@ export function KepalaKanwilResponseView({
 
           {/* Right Official Response Workspace */}
           {selectedSubmission && (
-            <div className="lg:col-span-7 space-y-5">
+            <div
+              className={`${
+                mobileShowDetail ? 'block' : 'hidden lg:block'
+              } lg:col-span-7 space-y-5`}
+            >
+              <button
+                type="button"
+                onClick={() => setMobileShowDetail(false)}
+                className="lg:hidden inline-flex items-center gap-2 px-3 py-2 min-h-[44px] text-sm font-semibold text-[#0B2B5C] bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Kembali ke Daftar Antrean
+              </button>
+
               {/* Submission Content Card */}
-              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500">
                     <span className="font-mono font-semibold text-[#0B2B5C] tabular-nums">
@@ -770,9 +818,11 @@ export function KepalaKanwilResponseView({
                   <StatusLabel status={selectedSubmission.status} />
                 </div>
 
-                <h2 className="font-display text-lg font-bold text-slate-900 leading-snug">
-                  {selectedSubmission.title}
-                </h2>
+                {selectedSubmission.title?.trim() && (
+                  <h2 className="font-display text-lg font-bold text-slate-900 leading-snug">
+                    {selectedSubmission.title}
+                  </h2>
+                )}
 
                 <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
                   <div className="flex flex-wrap items-center gap-2">
@@ -805,7 +855,7 @@ export function KepalaKanwilResponseView({
               </div>
 
               {/* Official Response History & Composer */}
-              <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-5">
                 <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
                   <h3 className="font-display text-base font-semibold text-slate-900 flex items-center gap-2">
                     <MessageSquare className="w-4 h-4 text-[#0B2B5C]" />
@@ -878,11 +928,11 @@ export function KepalaKanwilResponseView({
                                 <span className="text-xs font-medium text-slate-600">
                                   Jenis Pesan:
                                 </span>
-                                <div className="inline-flex p-1 bg-slate-200/70 rounded-lg">
+                                <div className="flex flex-wrap sm:inline-flex gap-1 p-1 bg-slate-200/70 rounded-lg w-full sm:w-auto">
                                   <button
                                     type="button"
                                     onClick={() => setEditRespVisibility('author')}
-                                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                                    className={`px-2.5 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors cursor-pointer ${
                                       editRespVisibility === 'author'
                                         ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                                         : 'text-slate-600 hover:text-slate-900'
@@ -893,7 +943,7 @@ export function KepalaKanwilResponseView({
                                   <button
                                     type="button"
                                     onClick={() => setEditRespVisibility('internal')}
-                                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                                    className={`px-2.5 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors cursor-pointer ${
                                       editRespVisibility === 'internal'
                                         ? 'bg-white text-amber-800 shadow-sm font-semibold'
                                         : 'text-slate-600 hover:text-slate-900'
@@ -909,7 +959,7 @@ export function KepalaKanwilResponseView({
                                 maxLength={FIELD_LIMITS.messageMax}
                                 value={editRespText}
                                 onChange={(e) => setEditRespText(e.target.value)}
-                                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                                className="w-full px-3 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                               />
 
                               {editRespError && (
@@ -928,7 +978,7 @@ export function KepalaKanwilResponseView({
                                       setEditingRespId(null);
                                       setEditRespError(null);
                                     }}
-                                    className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                                    className="px-3 py-2 min-h-[40px] text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
                                   >
                                     Batal
                                   </button>
@@ -938,7 +988,7 @@ export function KepalaKanwilResponseView({
                                       savingEditResp ||
                                       editRespText.trim().length < FIELD_LIMITS.messageMin
                                     }
-                                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-50 cursor-pointer"
+                                    className="px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-50 cursor-pointer"
                                   >
                                     {savingEditResp ? 'Menyimpan...' : 'Simpan Perubahan'}
                                   </button>
@@ -962,11 +1012,11 @@ export function KepalaKanwilResponseView({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-slate-700">Jenis Pesan:</span>
-                    <div className="inline-flex p-1 bg-slate-100 rounded-lg">
+                    <div className="flex flex-wrap sm:inline-flex gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto">
                       <button
                         type="button"
                         onClick={() => setReplyVisibility('author')}
-                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors cursor-pointer ${
                           replyVisibility === 'author'
                             ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                             : 'text-slate-600 hover:text-slate-900'
@@ -977,7 +1027,7 @@ export function KepalaKanwilResponseView({
                       <button
                         type="button"
                         onClick={() => setReplyVisibility('internal')}
-                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors cursor-pointer ${
                           replyVisibility === 'internal'
                             ? 'bg-white text-amber-800 shadow-sm font-semibold'
                             : 'text-slate-600 hover:text-slate-900'
@@ -1000,7 +1050,7 @@ export function KepalaKanwilResponseView({
                         id="kakanwil-status"
                         value={nextStatus}
                         onChange={(e) => setNextStatus(e.target.value as SubmissionStatus)}
-                        className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                        className="w-full px-3 py-2 min-h-[44px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                       >
                         {SUBMISSION_STATUSES.map((st) => (
                           <option key={st} value={st}>
@@ -1021,7 +1071,7 @@ export function KepalaKanwilResponseView({
                         id="kakanwil-handler"
                         value={nextHandler}
                         onChange={(e) => setNextHandler(e.target.value as HandledByRole)}
-                        className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                        className="w-full px-3 py-2 min-h-[44px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                       >
                         {HANDLED_BY_ROLES.map((r) => (
                           <option key={r} value={r}>
@@ -1052,7 +1102,7 @@ export function KepalaKanwilResponseView({
                           ? 'Tulis arahan, keputusan, atau tanggapan resmi Kepala Kanwil untuk pegawai pelapor...'
                           : 'Tulis catatan koordinasi internal untuk Bidang/Bagian atau Admin...'
                       }
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                      className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                     />
                   </div>
 
@@ -1069,14 +1119,14 @@ export function KepalaKanwilResponseView({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
                     <span className="font-mono text-xs text-slate-400 tabular-nums">
                       {replyText.length}/{FIELD_LIMITS.messageMax}
                     </span>
                     <button
                       type="submit"
                       disabled={sending || replyText.trim().length < FIELD_LIMITS.messageMin}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Send className="w-4 h-4" />
                       {sending

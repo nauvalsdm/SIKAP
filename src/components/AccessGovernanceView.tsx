@@ -37,7 +37,7 @@ import {
   BOOTSTRAPPED_ADMIN_INTERNAL_EMAIL,
   BOOTSTRAPPED_ADMIN_USERNAME,
   FIELD_LIMITS,
-  JABATAN_OPTIONS,
+  JABATAN_GROUPS,
   KANWIL_UNITS,
   LEGACY_BOOTSTRAPPED_ADMIN_EMAIL,
   REVIEWER_ROLE_LABELS,
@@ -48,6 +48,7 @@ import {
   isValidUsernameOrEmailInput,
   roleToUnit,
   suggestedRoleForJabatanAndUnit,
+  suggestedUnitForJabatan,
   usernameToAuthEmail,
   usernameToDirectoryKey,
   type AuthorityRole,
@@ -1278,7 +1279,7 @@ export function AccessGovernanceView() {
             <Shield className="w-3.5 h-3.5" />
             <span>Menu Admin · Pengaturan User & Password</span>
           </div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
             Pengaturan User, Kewenangan & Password
           </h1>
           <p className="text-sm text-slate-600 max-w-3xl">
@@ -1289,11 +1290,11 @@ export function AccessGovernanceView() {
       </div>
 
       {/* Sub-navigation Tabs inside Admin Menu */}
-      <div className="inline-flex flex-wrap gap-1 p-1 bg-slate-200/70 rounded-lg">
+      <div className="flex flex-wrap w-full sm:w-fit gap-1 p-1 bg-slate-200/70 rounded-lg">
         <button
           type="button"
           onClick={() => setSectionTab('directory')}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
             sectionTab === 'directory'
               ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
               : 'text-slate-600 hover:text-slate-900'
@@ -1305,7 +1306,7 @@ export function AccessGovernanceView() {
         <button
           type="button"
           onClick={() => setSectionTab('create')}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
             sectionTab === 'create'
               ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
               : 'text-slate-600 hover:text-slate-900'
@@ -1317,7 +1318,7 @@ export function AccessGovernanceView() {
         <button
           type="button"
           onClick={() => setSectionTab('my_password')}
-          className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
             sectionTab === 'my_password'
               ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
               : 'text-slate-600 hover:text-slate-900'
@@ -1333,7 +1334,7 @@ export function AccessGovernanceView() {
         {ALL_AUTHORITY_ROLES.map((roleKey) => (
           <div
             key={roleKey}
-            className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between space-y-1.5"
+            className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col justify-between space-y-1.5"
           >
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-display text-sm font-semibold text-slate-900">
@@ -1354,7 +1355,7 @@ export function AccessGovernanceView() {
       {sectionTab === 'create' && (
         <form
           onSubmit={handleAssignOrCreateUser}
-          className="bg-white border border-slate-200 rounded-xl p-6 space-y-5 max-w-4xl"
+          className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5 max-w-4xl"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-4">
             <h2 className="font-display text-base font-semibold text-slate-900 flex items-center gap-2">
@@ -1376,7 +1377,7 @@ export function AccessGovernanceView() {
                     key={roleKey}
                     type="button"
                     onClick={() => handleRoleShortcut(roleKey)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       active
                         ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1405,7 +1406,7 @@ export function AccessGovernanceView() {
                 value={inviteUsername}
                 onChange={(e) => setInviteUsername(e.target.value)}
                 placeholder="Contoh: budi.santoso"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               />
             </div>
 
@@ -1421,7 +1422,7 @@ export function AccessGovernanceView() {
                 value={inviteName}
                 onChange={(e) => setInviteName(e.target.value)}
                 placeholder="Nama Pegawai / Pejabat"
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               />
             </div>
 
@@ -1440,7 +1441,7 @@ export function AccessGovernanceView() {
                     if (suggested) setInviteRole(suggested);
                   }
                 }}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               >
                 {KANWIL_UNITS.map((u) => (
                   <option key={u} value={u}>
@@ -1460,26 +1461,26 @@ export function AccessGovernanceView() {
                 onChange={(e) => {
                   const nextJabatan = e.target.value as Jabatan;
                   setInviteJabatan(nextJabatan);
+                  const matchedUnit = suggestedUnitForJabatan(nextJabatan);
+                  const effectiveUnit = matchedUnit || inviteUnit;
+                  if (matchedUnit) {
+                    setInviteUnit(matchedUnit);
+                  }
                   if (inviteRole !== 'admin') {
-                    const suggested = suggestedRoleForJabatanAndUnit(nextJabatan, inviteUnit);
-                    if (suggested) {
-                      setInviteRole(suggested);
-                    } else if (
-                      nextJabatan === 'Pelaksana' ||
-                      nextJabatan === 'Jabatan Fungsional' ||
-                      nextJabatan === 'Kepala Seksi' ||
-                      nextJabatan === 'Kepala Subbagian'
-                    ) {
-                      setInviteRole('pegawai');
-                    }
+                    const suggested = suggestedRoleForJabatanAndUnit(nextJabatan, effectiveUnit);
+                    setInviteRole(suggested || 'pegawai');
                   }
                 }}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               >
-                {JABATAN_OPTIONS.map((j) => (
-                  <option key={j} value={j}>
-                    {j}
-                  </option>
+                {JABATAN_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((j) => (
+                      <option key={j} value={j}>
+                        {j}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -1491,11 +1492,12 @@ export function AccessGovernanceView() {
               <input
                 id="gov-nip"
                 type="text"
+                inputMode="numeric"
                 maxLength={FIELD_LIMITS.nipMax}
                 value={inviteNip}
                 onChange={(e) => setInviteNip(e.target.value)}
                 placeholder="199001012015021001"
-                className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               />
             </div>
           </div>
@@ -1539,8 +1541,8 @@ export function AccessGovernanceView() {
                 </label>
 
                 {createLoginAccount && (
-                  <div className="pl-6 space-y-2">
-                    <div className="flex items-center justify-between gap-2 max-w-md">
+                  <div className="sm:pl-6 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 max-w-md">
                       <label
                         htmlFor="gov-init-pass"
                         className="block text-xs font-medium text-slate-700"
@@ -1553,7 +1555,7 @@ export function AccessGovernanceView() {
                           setInitialPassword(generateStrongPassword());
                           setShowInitialPassword(true);
                         }}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0B2B5C] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 py-1 text-xs font-medium text-[#0B2B5C] hover:underline cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
                         Buat Sandi Acak
@@ -1567,13 +1569,13 @@ export function AccessGovernanceView() {
                         value={initialPassword}
                         onChange={(e) => setInitialPassword(e.target.value)}
                         placeholder="Masukkan kata sandi bebas"
-                        className="w-full pr-10 pl-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                        className="w-full pr-11 pl-3 py-2 min-h-[44px] text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setShowInitialPassword((v) => !v)}
                         aria-label={showInitialPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-700 cursor-pointer"
                       >
                         {showInitialPassword ? (
                           <EyeOff className="w-4 h-4" />
@@ -1602,14 +1604,14 @@ export function AccessGovernanceView() {
               </div>
               {createdCredentials && (
                 <div className="p-2.5 bg-white border border-emerald-200 rounded-md flex flex-wrap items-center justify-between gap-3">
-                  <div className="font-mono text-xs text-slate-800">
+                  <div className="font-mono text-xs text-slate-800 break-all">
                     Username: <strong>{createdCredentials.username}</strong> · Password:{' '}
                     <strong>{createdCredentials.password}</strong>
                   </div>
                   <button
                     type="button"
                     onClick={handleCopyCredentials}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#0B2B5C] bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-[#0B2B5C] bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
                     {copiedCreds ? 'Tersalin' : 'Salin Akun'}
@@ -1623,7 +1625,7 @@ export function AccessGovernanceView() {
             <button
               type="submit"
               disabled={savingForm}
-              className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors sm:whitespace-nowrap shrink-0 cursor-pointer"
             >
               {savingForm
                 ? 'Menyimpan...'
@@ -1637,7 +1639,7 @@ export function AccessGovernanceView() {
       {sectionTab === 'my_password' && (
         <form
           onSubmit={handleAdminPasswordSubmit}
-          className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 max-w-lg"
+          className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4 max-w-lg"
         >
           <div className="space-y-1 border-b border-slate-200 pb-4">
             <h2 className="font-display text-base font-semibold text-slate-900 flex items-center gap-2">
@@ -1659,7 +1661,7 @@ export function AccessGovernanceView() {
               required
               value={currPass}
               onChange={(e) => setCurrPass(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             />
           </div>
 
@@ -1674,7 +1676,7 @@ export function AccessGovernanceView() {
               value={newPass}
               onChange={(e) => setNewPass(e.target.value)}
               placeholder="Masukkan kata sandi baru (bebas)"
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             />
           </div>
 
@@ -1692,7 +1694,7 @@ export function AccessGovernanceView() {
               value={confirmPass}
               onChange={(e) => setConfirmPass(e.target.value)}
               placeholder="Ketik ulang password baru"
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             />
           </div>
 
@@ -1712,7 +1714,7 @@ export function AccessGovernanceView() {
           <button
             type="submit"
             disabled={savingAdminPass}
-            className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors cursor-pointer"
+            className="w-full py-2.5 px-4 min-h-[44px] text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors cursor-pointer"
           >
             {savingAdminPass ? 'Memperbarui...' : 'Perbarui Password Saya'}
           </button>
@@ -1734,7 +1736,7 @@ export function AccessGovernanceView() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
                 <div className="relative w-full sm:w-64">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -1742,13 +1744,13 @@ export function AccessGovernanceView() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cari nama, username, NIP..."
-                    className="w-full pl-9 pr-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                    className="w-full pl-9 pr-3.5 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => setSectionTab('create')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[44px] text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Tambah User
@@ -1756,7 +1758,7 @@ export function AccessGovernanceView() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit max-w-full">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-fit max-w-full">
               {(
                 [
                   { id: 'semua', label: 'Semua User' },
@@ -1770,7 +1772,7 @@ export function AccessGovernanceView() {
                     key={tab.id}
                     type="button"
                     onClick={() => setFilterTab(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       active
                         ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
@@ -1800,7 +1802,7 @@ export function AccessGovernanceView() {
                   tampil di daftar) untuk menghapus akses & membebaskan username agar bisa didaftarkan ulang.
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0 w-full sm:w-auto">
                 <input
                   id="orphan-delete-username"
                   type="text"
@@ -1808,12 +1810,12 @@ export function AccessGovernanceView() {
                   value={orphanUsernameInput}
                   onChange={(e) => setOrphanUsernameInput(e.target.value)}
                   placeholder="Contoh: Purwadhi Adhiputranto"
-                  className="w-56 px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                  className="w-full sm:w-56 px-3 py-2 min-h-[44px] text-base sm:text-xs font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={freeingUsername}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg whitespace-nowrap cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[44px] text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-60 rounded-lg whitespace-nowrap cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {freeingUsername ? 'Menghapus...' : 'Hapus Username'}
@@ -1838,7 +1840,7 @@ export function AccessGovernanceView() {
                       type="button"
                       disabled={busyKey === row.key}
                       onClick={() => handleInlineRoleChange(row, suggestedRole)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] hover:bg-[#092249] disabled:opacity-60 rounded-lg cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-semibold text-white bg-[#0B2B5C] hover:bg-[#092249] disabled:opacity-60 rounded-lg cursor-pointer text-left"
                     >
                       <span>
                         Aktifkan {row.displayName} → {AUTHORITY_ROLE_LABELS[suggestedRole]}
@@ -1855,10 +1857,10 @@ export function AccessGovernanceView() {
                 <button
                   type="button"
                   onClick={() => setDirectoryError(null)}
-                  className="text-red-700 hover:text-red-900 cursor-pointer"
+                  className="p-1 text-red-700 hover:text-red-900 cursor-pointer"
                   aria-label="Tutup pesan kesalahan"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             )}
@@ -1869,10 +1871,10 @@ export function AccessGovernanceView() {
                 <button
                   type="button"
                   onClick={() => setDirectoryNotice(null)}
-                  className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                  className="p-1 text-emerald-700 hover:text-emerald-900 cursor-pointer"
                   aria-label="Tutup pemberitahuan"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             )}
@@ -1885,27 +1887,22 @@ export function AccessGovernanceView() {
               Tidak ada user pegawai atau pejabat yang sesuai dengan filter saat ini.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                    <th className="py-3 px-4">Nama & Username</th>
-                    <th className="py-3 px-4 whitespace-nowrap">NIP</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Unit Kerja</th>
-                    <th className="py-3 px-4 whitespace-nowrap">Kewenangan</th>
-                    <th className="py-3 px-4 text-right whitespace-nowrap">
-                      Pengaturan User & Sandi
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 text-sm">
-                  {filteredRows.map((row) => {
-                    const isBusy = busyKey === row.key;
-                    const isConfirmingDelete = confirmDeleteKey === row.key;
-                    return (
-                      <tr key={row.key} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-4 min-w-[220px]">
-                          <div className="font-medium text-slate-900 flex items-center gap-2">
+            <>
+              {/* Mobile Cards (< lg) */}
+              <div className="lg:hidden divide-y divide-slate-200">
+                {filteredRows.map((row) => {
+                  const isBusy = busyKey === row.key;
+                  const isConfirmingDelete = confirmDeleteKey === row.key;
+                  const suggested =
+                    row.role === 'pegawai'
+                      ? suggestedRoleForJabatanAndUnit(row.jabatan, row.unit)
+                      : null;
+
+                  return (
+                    <div key={row.key} className="p-4 space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-semibold text-sm text-slate-900 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span>{row.displayName}</span>
                             {row.source === 'pending' && (
                               <span className="text-[11px] font-medium text-amber-800">
@@ -1918,15 +1915,23 @@ export function AccessGovernanceView() {
                               </span>
                             )}
                           </div>
-                          <div className="font-mono text-xs text-slate-500">
+                          <div className="font-mono text-xs text-slate-500 break-all">
                             {row.username}
                             {row.jabatan ? ` · ${row.jabatan}` : ''}
                           </div>
-                        </td>
-                        <td className="py-3 px-4 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                          {row.nip || '—'}
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        </div>
+                        {row.nip && (
+                          <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                            NIP {row.nip}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            Unit Kerja
+                          </label>
                           <select
                             aria-label={`Ubah unit kerja ${row.displayName}`}
                             disabled={isBusy}
@@ -1934,7 +1939,7 @@ export function AccessGovernanceView() {
                             onChange={(e) =>
                               handleInlineUnitChange(row, e.target.value as KanwilUnit)
                             }
-                            className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 disabled:opacity-50"
+                            className="w-full px-2.5 py-2 min-h-[42px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800 disabled:opacity-50"
                           >
                             {KANWIL_UNITS.map((u) => (
                               <option key={u} value={u}>
@@ -1942,9 +1947,13 @@ export function AccessGovernanceView() {
                               </option>
                             ))}
                           </select>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            Kewenangan
+                          </label>
+                          <div className="flex items-center gap-1.5">
                             <select
                               aria-label={`Ubah kewenangan ${row.displayName}`}
                               disabled={isBusy || row.isSystemOwner}
@@ -1952,7 +1961,7 @@ export function AccessGovernanceView() {
                               onChange={(e) =>
                                 handleInlineRoleChange(row, e.target.value as AuthorityRole)
                               }
-                              className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 disabled:bg-slate-100 disabled:opacity-75"
+                              className="w-full px-2.5 py-2 min-h-[42px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800 disabled:bg-slate-100 disabled:opacity-75"
                             >
                               {ALL_AUTHORITY_ROLES.map((r) => (
                                 <option key={r} value={r}>
@@ -1960,99 +1969,251 @@ export function AccessGovernanceView() {
                                 </option>
                               ))}
                             </select>
-                            {(() => {
-                              const suggested =
-                                row.role === 'pegawai'
-                                  ? suggestedRoleForJabatanAndUnit(row.jabatan, row.unit)
-                                  : null;
-                              if (!suggested) return null;
-                              return (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => handleInlineRoleChange(row, suggested)}
-                                  className="px-2 py-1 text-[11px] font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-md cursor-pointer"
-                                  title={`Aktifkan kewenangan ${AUTHORITY_ROLE_LABELS[suggested]}`}
-                                >
-                                  Aktifkan
-                                </button>
-                              );
-                            })()}
+                            {suggested && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleInlineRoleChange(row, suggested)}
+                                className="px-2.5 py-2 min-h-[42px] text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                Aktifkan
+                              </button>
+                            )}
                           </div>
-                        </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap text-xs">
-                          {isConfirmingDelete ? (
-                            <div className="inline-flex items-center gap-2">
-                              <span className="text-slate-600">Hapus user?</span>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleDeleteUserOrInvite(row)}
-                                className="px-2.5 py-1 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer"
-                              >
-                                Ya, Hapus
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteKey(null)}
-                                className="px-2 py-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
-                              >
-                                Batal
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => openEditModal(row)}
-                                title="Edit Data User"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors cursor-pointer"
-                              >
-                                <Pencil className="w-3 h-3" />
-                                Edit
-                              </button>
+                        </div>
+                      </div>
 
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => openPasswordModal(row)}
-                                title="Pengaturan Password User"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B2B5C] hover:bg-slate-100 border border-slate-200 rounded-md transition-colors cursor-pointer"
-                              >
-                                <KeyRound className="w-3 h-3" />
-                                Sandi
-                              </button>
+                      {isConfirmingDelete ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-xs text-slate-600">Hapus user ini?</span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleDeleteUserOrInvite(row)}
+                              className="px-3 py-2 min-h-[40px] text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer"
+                            >
+                              Ya, Hapus
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteKey(null)}
+                              className="px-3 py-2 min-h-[40px] text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => openEditModal(row)}
+                            className="flex-1 min-w-[84px] inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
 
-                              {!row.isSystemOwner && !row.isSelf && (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => setConfirmDeleteKey(row.key)}
-                                  title="Hapus User & Cabut Akses"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition-colors cursor-pointer"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  Hapus
-                                </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => openPasswordModal(row)}
+                            className="flex-1 min-w-[84px] inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-[#0B2B5C] hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            Sandi
+                          </button>
+
+                          {!row.isSystemOwner && !row.isSelf && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setConfirmDeleteKey(row.key)}
+                              className="flex-1 min-w-[84px] inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table (lg+) */}
+              <div className="hidden lg:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                      <th className="py-3 px-4">Nama & Username</th>
+                      <th className="py-3 px-4 whitespace-nowrap">NIP</th>
+                      <th className="py-3 px-4 whitespace-nowrap">Unit Kerja</th>
+                      <th className="py-3 px-4 whitespace-nowrap">Kewenangan</th>
+                      <th className="py-3 px-4 text-right whitespace-nowrap">
+                        Pengaturan User & Sandi
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-sm">
+                    {filteredRows.map((row) => {
+                      const isBusy = busyKey === row.key;
+                      const isConfirmingDelete = confirmDeleteKey === row.key;
+                      return (
+                        <tr key={row.key} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-4 min-w-[220px]">
+                            <div className="font-medium text-slate-900 flex items-center gap-2">
+                              <span>{row.displayName}</span>
+                              {row.source === 'pending' && (
+                                <span className="text-[11px] font-medium text-amber-800">
+                                  · Menunggu Daftar
+                                </span>
+                              )}
+                              {row.isSystemOwner && (
+                                <span className="text-[11px] font-medium text-[#0B2B5C]">
+                                  · Admin Utama
+                                </span>
                               )}
                             </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            <div className="font-mono text-xs text-slate-500">
+                              {row.username}
+                              {row.jabatan ? ` · ${row.jabatan}` : ''}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                            {row.nip || '—'}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <select
+                              aria-label={`Ubah unit kerja ${row.displayName}`}
+                              disabled={isBusy}
+                              value={row.unit}
+                              onChange={(e) =>
+                                handleInlineUnitChange(row, e.target.value as KanwilUnit)
+                              }
+                              className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 disabled:opacity-50"
+                            >
+                              {KANWIL_UNITS.map((u) => (
+                                <option key={u} value={u}>
+                                  {u}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                aria-label={`Ubah kewenangan ${row.displayName}`}
+                                disabled={isBusy || row.isSystemOwner}
+                                value={row.role}
+                                onChange={(e) =>
+                                  handleInlineRoleChange(row, e.target.value as AuthorityRole)
+                                }
+                                className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md text-slate-800 disabled:bg-slate-100 disabled:opacity-75"
+                              >
+                                {ALL_AUTHORITY_ROLES.map((r) => (
+                                  <option key={r} value={r}>
+                                    {AUTHORITY_ROLE_LABELS[r]}
+                                  </option>
+                                ))}
+                              </select>
+                              {(() => {
+                                const suggested =
+                                  row.role === 'pegawai'
+                                    ? suggestedRoleForJabatanAndUnit(row.jabatan, row.unit)
+                                    : null;
+                                if (!suggested) return null;
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleInlineRoleChange(row, suggested)}
+                                    className="px-2 py-1 text-[11px] font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-md cursor-pointer"
+                                    title={`Aktifkan kewenangan ${AUTHORITY_ROLE_LABELS[suggested]}`}
+                                  >
+                                    Aktifkan
+                                  </button>
+                                );
+                              })()}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap text-xs">
+                            {isConfirmingDelete ? (
+                              <div className="inline-flex items-center gap-2">
+                                <span className="text-slate-600">Hapus user?</span>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleDeleteUserOrInvite(row)}
+                                  className="px-2.5 py-1 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 rounded-md cursor-pointer"
+                                >
+                                  Ya, Hapus
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteKey(null)}
+                                  className="px-2 py-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => openEditModal(row)}
+                                  title="Edit Data User"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  Edit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => openPasswordModal(row)}
+                                  title="Pengaturan Password User"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#0B2B5C] hover:bg-slate-100 border border-slate-200 rounded-md transition-colors cursor-pointer"
+                                >
+                                  <KeyRound className="w-3 h-3" />
+                                  Sandi
+                                </button>
+
+                                {!row.isSystemOwner && !row.isSelf && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => setConfirmDeleteKey(row.key)}
+                                    title="Hapus User & Cabut Akses"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-md transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    Hapus
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}
 
       {/* Password Management Modal for Selected User */}
       {passwordModalRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50">
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#0B2B5C]" />
@@ -2061,7 +2222,7 @@ export function AccessGovernanceView() {
               <button
                 type="button"
                 onClick={() => setPasswordModalRow(null)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-2 -mr-1 text-slate-400 hover:text-slate-700 cursor-pointer"
                 aria-label="Tutup modal sandi"
               >
                 <X className="w-4 h-4" />
@@ -2070,7 +2231,7 @@ export function AccessGovernanceView() {
 
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1 text-xs">
               <div className="font-semibold text-slate-900">{passwordModalRow.displayName}</div>
-              <div className="font-mono text-slate-600">
+              <div className="font-mono text-slate-600 break-all">
                 Username: {passwordModalRow.username} · {AUTHORITY_ROLE_LABELS[passwordModalRow.role]}
               </div>
             </div>
@@ -2081,11 +2242,11 @@ export function AccessGovernanceView() {
                   Ini adalah akun yang sedang Anda gunakan saat ini. Silakan ubah password Anda
                   langsung pada tab <strong>Ubah Password Akun Saya</strong>.
                 </p>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setPasswordModalRow(null)}
-                    className="px-4 py-2 text-xs font-medium text-slate-700 border border-slate-300 rounded-lg cursor-pointer"
+                    className="px-4 py-2 min-h-[42px] text-xs font-medium text-slate-700 border border-slate-300 rounded-lg cursor-pointer"
                   >
                     Tutup
                   </button>
@@ -2095,7 +2256,7 @@ export function AccessGovernanceView() {
                       setPasswordModalRow(null);
                       setSectionTab('my_password');
                     }}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg cursor-pointer"
+                    className="px-4 py-2 min-h-[42px] text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg cursor-pointer"
                   >
                     Buka Ubah Password Saya
                   </button>
@@ -2117,11 +2278,11 @@ export function AccessGovernanceView() {
                     {passwordModalSuccess}
                   </div>
                 )}
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setPasswordModalRow(null)}
-                    className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg cursor-pointer"
+                    className="px-4 py-2 min-h-[42px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg cursor-pointer"
                   >
                     Tutup
                   </button>
@@ -2129,7 +2290,7 @@ export function AccessGovernanceView() {
                     type="button"
                     disabled={savingPasswordModal}
                     onClick={handleSendResetInModal}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 cursor-pointer"
+                    className="px-4 py-2 min-h-[42px] text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 cursor-pointer"
                   >
                     {savingPasswordModal ? 'Mengirim...' : 'Kirim Tautan Reset Sandi'}
                   </button>
@@ -2155,7 +2316,7 @@ export function AccessGovernanceView() {
                     required
                     value={reissueUsername}
                     onChange={(e) => setReissueUsername(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                    className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                   />
                 </div>
 
@@ -2170,7 +2331,7 @@ export function AccessGovernanceView() {
                     <button
                       type="button"
                       onClick={() => setReissuePassword(generateStrongPassword())}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0B2B5C] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 py-1 text-xs font-medium text-[#0B2B5C] hover:underline cursor-pointer"
                     >
                       <RefreshCw className="w-3 h-3" />
                       Buat Sandi Acak
@@ -2184,12 +2345,12 @@ export function AccessGovernanceView() {
                       value={reissuePassword}
                       onChange={(e) => setReissuePassword(e.target.value)}
                       placeholder="Kata sandi bebas"
-                      className="w-full pr-10 pl-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                      className="w-full pr-11 pl-3 py-2 min-h-[44px] text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowReissuePassword((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-700 cursor-pointer"
                       aria-label={showReissuePassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
                     >
                       {showReissuePassword ? (
@@ -2207,7 +2368,7 @@ export function AccessGovernanceView() {
                       type="checkbox"
                       checked={removeOldOnReissue}
                       onChange={(e) => setRemoveOldOnReissue(e.target.checked)}
-                      className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#0B2B5C]"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0B2B5C]"
                     />
                     <span>
                       Nonaktifkan & hapus kata sandi lama ({passwordModalRow.username}) setelah
@@ -2238,7 +2399,7 @@ export function AccessGovernanceView() {
                             // Ignore clipboard failure
                           }
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#0B2B5C] bg-white border border-emerald-200 hover:bg-slate-50 rounded cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium text-[#0B2B5C] bg-white border border-emerald-200 hover:bg-slate-50 rounded cursor-pointer"
                       >
                         <Copy className="w-3 h-3" />
                         {copiedReissue ? 'Tersalin' : 'Salin Username & Password'}
@@ -2247,18 +2408,18 @@ export function AccessGovernanceView() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-end gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => setPasswordModalRow(null)}
-                    className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                    className="px-4 py-2 min-h-[42px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
                   >
                     Tutup
                   </button>
                   <button
                     type="submit"
                     disabled={savingPasswordModal}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 cursor-pointer"
+                    className="px-4 py-2 min-h-[42px] text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 cursor-pointer"
                   >
                     {savingPasswordModal ? 'Memproses...' : 'Buat Akses & Password Baru'}
                   </button>
@@ -2271,8 +2432,8 @@ export function AccessGovernanceView() {
 
       {/* Edit User Modal */}
       {editingRow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50">
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="font-display text-base font-bold text-slate-900">
                 Edit Data & Kewenangan User
@@ -2280,7 +2441,7 @@ export function AccessGovernanceView() {
               <button
                 type="button"
                 onClick={() => setEditingRow(null)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-2 -mr-1 text-slate-400 hover:text-slate-700 cursor-pointer"
                 aria-label="Tutup modal edit"
               >
                 <X className="w-4 h-4" />
@@ -2304,7 +2465,7 @@ export function AccessGovernanceView() {
                   maxLength={FIELD_LIMITS.displayNameMax}
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                  className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                 />
               </div>
 
@@ -2315,10 +2476,11 @@ export function AccessGovernanceView() {
                 <input
                   id="edit-nip"
                   type="text"
+                  inputMode="numeric"
                   maxLength={FIELD_LIMITS.nipMax}
                   value={editNip}
                   onChange={(e) => setEditNip(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                  className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                 />
               </div>
 
@@ -2338,7 +2500,7 @@ export function AccessGovernanceView() {
                         if (suggested) setEditRole(suggested);
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                    className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                   >
                     {KANWIL_UNITS.map((u) => (
                       <option key={u} value={u}>
@@ -2358,26 +2520,26 @@ export function AccessGovernanceView() {
                     onChange={(e) => {
                       const nextJabatan = e.target.value as Jabatan;
                       setEditJabatan(nextJabatan);
+                      const matchedUnit = suggestedUnitForJabatan(nextJabatan);
+                      const effectiveUnit = matchedUnit || editUnit;
+                      if (matchedUnit) {
+                        setEditUnit(matchedUnit);
+                      }
                       if (!editingRow.isSystemOwner && editRole !== 'admin') {
-                        const suggested = suggestedRoleForJabatanAndUnit(nextJabatan, editUnit);
-                        if (suggested) {
-                          setEditRole(suggested);
-                        } else if (
-                          nextJabatan === 'Pelaksana' ||
-                          nextJabatan === 'Jabatan Fungsional' ||
-                          nextJabatan === 'Kepala Seksi' ||
-                          nextJabatan === 'Kepala Subbagian'
-                        ) {
-                          setEditRole('pegawai');
-                        }
+                        const suggested = suggestedRoleForJabatanAndUnit(nextJabatan, effectiveUnit);
+                        setEditRole(suggested || 'pegawai');
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                    className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                   >
-                    {JABATAN_OPTIONS.map((j) => (
-                      <option key={j} value={j}>
-                        {j}
-                      </option>
+                    {JABATAN_GROUPS.map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.options.map((j) => (
+                          <option key={j} value={j}>
+                            {j}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 </div>
@@ -2405,7 +2567,7 @@ export function AccessGovernanceView() {
                       }
                     }
                   }}
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
+                  className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
                 >
                   {ALL_AUTHORITY_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -2421,18 +2583,18 @@ export function AccessGovernanceView() {
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditingRow(null)}
-                  className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                  className="px-4 py-2 min-h-[42px] text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={savingEdit}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 cursor-pointer"
+                  className="px-4 py-2 min-h-[42px] text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 cursor-pointer"
                 >
                   {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>

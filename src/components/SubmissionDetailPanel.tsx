@@ -452,11 +452,11 @@ export function SubmissionDetailPanel({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-[#0B2B5C] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 py-2 min-h-[44px] text-sm font-medium text-slate-600 hover:text-[#0B2B5C] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           Kembali ke Daftar
@@ -466,7 +466,7 @@ export function SubmissionDetailPanel({
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-red-700 hover:bg-red-50 border border-red-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             {mode === 'employee' ? 'Batalkan Laporan' : 'Hapus Laporan'}
@@ -474,20 +474,20 @@ export function SubmissionDetailPanel({
         )}
 
         {confirmDelete && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-slate-600">Yakin menghapus?</span>
             <button
               type="button"
               disabled={deleting}
               onClick={handleDelete}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-red-700 rounded-lg hover:bg-red-800 cursor-pointer"
+              className="px-3 py-2 min-h-[40px] text-xs font-semibold text-white bg-red-700 rounded-lg hover:bg-red-800 cursor-pointer"
             >
               {deleting ? 'Menghapus...' : 'Ya, Hapus'}
             </button>
             <button
               type="button"
               onClick={() => setConfirmDelete(false)}
-              className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+              className="px-3 py-2 min-h-[40px] text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
             >
               Batal
             </button>
@@ -536,7 +536,7 @@ export function SubmissionDetailPanel({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Main Detail & Thread */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-8 space-y-5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
               <span className="font-mono font-semibold text-[#0B2B5C] tabular-nums">
                 {submission.ticketCode}
@@ -549,11 +549,13 @@ export function SubmissionDetailPanel({
               <PriorityText priority={submission.priority} />
             </div>
 
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
-              {submission.title}
-            </h1>
+            {submission.title?.trim() && (
+              <h1 className="font-display text-lg sm:text-2xl font-bold text-slate-900 leading-snug">
+                {submission.title}
+              </h1>
+            )}
 
-            <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
+            <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
               <div className="flex items-center gap-2">
                 {submission.isAnonymous ? (
                   <EyeOff className="w-4 h-4 text-slate-400" />
@@ -575,13 +577,13 @@ export function SubmissionDetailPanel({
               </span>
             </div>
 
-            <div className="pt-2 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
+            <div className="pt-2 text-sm sm:text-[15px] text-slate-800 leading-relaxed whitespace-pre-wrap">
               {submission.description}
             </div>
           </div>
 
           {/* Conversation / Response Thread */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-8 space-y-5">
             <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4">
               <h2 className="font-display text-base font-semibold text-slate-900 flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#0B2B5C]" />
@@ -651,11 +653,11 @@ export function SubmissionDetailPanel({
                             <span className="text-xs font-medium text-slate-600">
                               Visibilitas:
                             </span>
-                            <div className="inline-flex p-1 bg-slate-200/70 rounded-lg">
+                            <div className="flex flex-wrap sm:inline-flex gap-1 p-1 bg-slate-200/70 rounded-lg w-full sm:w-auto">
                               <button
                                 type="button"
                                 onClick={() => setEditRespVisibility('author')}
-                                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                                className={`px-2.5 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors cursor-pointer ${
                                   editRespVisibility === 'author'
                                     ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                                     : 'text-slate-600 hover:text-slate-900'
@@ -666,7 +668,7 @@ export function SubmissionDetailPanel({
                               <button
                                 type="button"
                                 onClick={() => setEditRespVisibility('internal')}
-                                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                                className={`px-2.5 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors cursor-pointer ${
                                   editRespVisibility === 'internal'
                                     ? 'bg-white text-amber-800 shadow-sm font-semibold'
                                     : 'text-slate-600 hover:text-slate-900'
@@ -682,7 +684,7 @@ export function SubmissionDetailPanel({
                             maxLength={FIELD_LIMITS.messageMax}
                             value={editRespText}
                             onChange={(e) => setEditRespText(e.target.value)}
-                            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                            className="w-full px-3 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                           />
 
                           {editRespError && (
@@ -701,7 +703,7 @@ export function SubmissionDetailPanel({
                                   setEditingRespId(null);
                                   setEditRespError(null);
                                 }}
-                                className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                                className="px-3 py-2 min-h-[40px] text-xs font-medium text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
                               >
                                 Batal
                               </button>
@@ -711,7 +713,7 @@ export function SubmissionDetailPanel({
                                   savingEditResp ||
                                   editRespText.trim().length < FIELD_LIMITS.messageMin
                                 }
-                                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-50 cursor-pointer"
+                                className="px-3.5 py-2 min-h-[40px] text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-50 cursor-pointer"
                               >
                                 {savingEditResp ? 'Menyimpan...' : 'Simpan Perubahan'}
                               </button>
@@ -735,11 +737,11 @@ export function SubmissionDetailPanel({
                 {mode === 'leadership' && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-medium text-slate-600">Visibilitas Pesan:</span>
-                    <div className="inline-flex p-1 bg-slate-100 rounded-lg">
+                    <div className="flex flex-wrap sm:inline-flex gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto">
                       <button
                         type="button"
                         onClick={() => setReplyVisibility('author')}
-                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors cursor-pointer ${
                           replyVisibility === 'author'
                             ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                             : 'text-slate-600 hover:text-slate-900'
@@ -750,7 +752,7 @@ export function SubmissionDetailPanel({
                       <button
                         type="button"
                         onClick={() => setReplyVisibility('internal')}
-                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                        className={`px-3 py-1.5 min-h-[38px] text-xs font-medium rounded-md transition-colors cursor-pointer ${
                           replyVisibility === 'internal'
                             ? 'bg-white text-amber-800 shadow-sm font-semibold'
                             : 'text-slate-600 hover:text-slate-900'
@@ -774,7 +776,7 @@ export function SubmissionDetailPanel({
                         : 'Tulis tanggapan resmi atau hasil tindak lanjut kepada pegawai pelapor...'
                       : 'Tulis klarifikasi atau informasi tambahan kepada pimpinan penelaah...'
                   }
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                 />
 
                 {actionError && (
@@ -785,14 +787,14 @@ export function SubmissionDetailPanel({
                   <p className="text-xs text-emerald-700 font-medium">{replySuccess}</p>
                 )}
 
-                <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
                   <span className="font-mono text-xs text-slate-400 tabular-nums">
                     {replyText.length}/{FIELD_LIMITS.messageMax}
                   </span>
                   <button
                     type="submit"
                     disabled={sendingReply || replyText.trim().length < FIELD_LIMITS.messageMin}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                     {sendingReply
@@ -820,25 +822,25 @@ export function SubmissionDetailPanel({
 
         {/* Right Sidebar: Metadata & Triage */}
         <div className="lg:col-span-4 space-y-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
             <h2 className="font-display text-sm font-semibold text-slate-900">
               Informasi Penanganan
             </h2>
 
             <dl className="space-y-3 text-xs border-t border-slate-200 pt-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <dt className="text-slate-500">Status Saat Ini</dt>
                 <dd>
                   <StatusLabel status={submission.status} />
                 </dd>
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <dt className="text-slate-500">Ditujukan Kepada</dt>
                 <dd className="font-semibold text-[#0B2B5C] text-right">
                   {normalizeTargetLeadership(submission.targetLeadership)}
                 </dd>
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <dt className="text-slate-500">Unit Penangan</dt>
                 <dd className="font-medium text-slate-800 text-right">
                   {submission.handledByRole === 'Belum Ditentukan'
@@ -847,14 +849,14 @@ export function SubmissionDetailPanel({
                 </dd>
               </div>
               {submission.handledByName && (
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <dt className="text-slate-500">Pejabat Penelaah</dt>
                   <dd className="font-medium text-slate-800 text-right">
                     {submission.handledByName}
                   </dd>
                 </div>
               )}
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <dt className="text-slate-500">Pembaruan Terakhir</dt>
                 <dd className="font-mono text-slate-600 tabular-nums text-right">
                   {formatIndonesianDate(submission.updatedAt)}
@@ -880,7 +882,7 @@ export function SubmissionDetailPanel({
                     setEmployeeTarget(e.target.value as TargetLeadership);
                     setTargetFeedback(null);
                   }}
-                  className="w-full px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                  className="w-full px-3 py-2 min-h-[44px] text-base sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
                 >
                   {TARGET_LEADERSHIP_GROUPS.map((group) => (
                     <optgroup key={group.label} label={group.label}>
@@ -901,7 +903,7 @@ export function SubmissionDetailPanel({
                     savingTarget ||
                     employeeTarget === normalizeTargetLeadership(submission.targetLeadership)
                   }
-                  className="w-full py-1.5 px-3 text-xs font-semibold text-[#0B2B5C] bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
+                  className="w-full py-2 px-3 min-h-[44px] text-xs font-semibold text-[#0B2B5C] bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {savingTarget ? 'Memperbarui...' : 'Kirim ke Tujuan Baru'}
                 </button>
@@ -912,7 +914,7 @@ export function SubmissionDetailPanel({
           {mode === 'leadership' && (
             <form
               onSubmit={handleSaveTriage}
-              className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+              className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4"
             >
               <h2 className="font-display text-sm font-semibold text-slate-900">
                 Disposisi & Pembaruan Status
@@ -928,7 +930,7 @@ export function SubmissionDetailPanel({
                     disabled={!canModifyTriage}
                     value={status}
                     onChange={(e) => setStatus(e.target.value as SubmissionStatus)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
+                    className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
                   >
                     {SUBMISSION_STATUSES.map((st) => (
                       <option key={st} value={st}>
@@ -947,7 +949,7 @@ export function SubmissionDetailPanel({
                     disabled={!canModifyTriage}
                     value={handledByRole}
                     onChange={(e) => setHandledByRole(e.target.value as HandledByRole)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
+                    className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
                   >
                     {HANDLED_BY_ROLES.map((r) => (
                       <option key={r} value={r}>
@@ -966,7 +968,7 @@ export function SubmissionDetailPanel({
                     disabled={!canModifyTriage}
                     value={priority}
                     onChange={(e) => setPriority(e.target.value as PriorityLevel)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
+                    className="w-full px-3 py-2 min-h-[44px] text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 disabled:bg-slate-100"
                   >
                     {PRIORITY_LEVELS.map((p) => (
                       <option key={p} value={p}>
@@ -985,7 +987,7 @@ export function SubmissionDetailPanel({
                 <button
                   type="submit"
                   disabled={savingTriage}
-                  className="w-full py-2 px-4 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-4 min-h-[44px] text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   {savingTriage ? 'Menyimpan...' : 'Simpan Disposisi & Status'}
                 </button>

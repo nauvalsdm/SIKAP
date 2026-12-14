@@ -37,9 +37,12 @@ import {
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
   TARGET_LEADERSHIP_GROUPS,
+  UNCERTAIN_TARGET_LEADERSHIP,
   formatIndonesianDateTime,
   formatShortDate,
+  getSubmissionExcerpt,
   getSubmissionSlaInfo,
+  normalizeSubmissionType,
   normalizeTargetLeadership,
   suggestedRoleForJabatanAndUnit,
   targetLeadershipQueryValues,
@@ -52,6 +55,7 @@ import {
   type SubmissionStatus,
   type SubmissionType,
   type TargetLeadership,
+  type TargetUnitBucket,
 } from '@/src/lib/schema';
 import { PriorityText, StatusLabel, TypeText } from '@/src/components/StatusText';
 import { SubmissionDetailPanel } from '@/src/components/SubmissionDetailPanel';
@@ -314,35 +318,36 @@ export function LeadershipInboxView({
 
     const byType: Record<SubmissionType, number> = {
       keluhan: 0,
-      saran: 0,
-      masukan: 0,
+      saran_masukan: 0,
     };
 
-    const byTargetGroup: Record<
-      'Kepala Kanwil' | 'Bagian Umum' | 'Bidang PPA I' | 'Bidang PPA II' | 'Bidang PAPK' | 'Bidang SKKI',
-      number
-    > = {
+    const byTargetGroup: Record<TargetUnitBucket, number> = {
       'Kepala Kanwil': 0,
       'Bagian Umum': 0,
       'Bidang PPA I': 0,
       'Bidang PPA II': 0,
       'Bidang PAPK': 0,
       'Bidang SKKI': 0,
+      'Perlu Diarahkan': 0,
     };
 
     const recentByType: Record<SubmissionType, Submission[]> = {
       keluhan: [],
-      saran: [],
-      masukan: [],
+      saran_masukan: [],
     };
 
     for (const item of items) {
-      byType[item.type] = (byType[item.type] || 0) + 1;
-      if (recentByType[item.type].length < 3) {
-        recentByType[item.type].push(item);
+      const normalizedType = normalizeSubmissionType(item.type);
+      byType[normalizedType] = (byType[normalizedType] || 0) + 1;
+      if (recentByType[normalizedType].length < 3) {
+        recentByType[normalizedType].push(item);
       }
-      const parentUnit = targetLeadershipToParentUnit(item.targetLeadership);
-      byTargetGroup[parentUnit] += 1;
+      if (item.targetLeadership === UNCERTAIN_TARGET_LEADERSHIP) {
+        byTargetGroup['Perlu Diarahkan'] += 1;
+      } else {
+        const parentUnit = targetLeadershipToParentUnit(item.targetLeadership);
+        byTargetGroup[parentUnit] += 1;
+      }
       if (item.status === 'Menunggu Telaah') {
         waiting += 1;
         if (item.priority === 'Mendesak') urgentWaiting += 1;
@@ -394,18 +399,24 @@ export function LeadershipInboxView({
     const qLower = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
       if (slaOnlyFilter && !getSubmissionSlaInfo(item, nowMs).needsFollowUp) return false;
-      if (typeFilter !== 'semua' && item.type !== typeFilter) return false;
+      if (typeFilter !== 'semua' && normalizeSubmissionType(item.type) !== typeFilter) return false;
       if (statusFilter !== 'Semua' && item.status !== statusFilter) return false;
       if (priorityFilter !== 'Semua' && item.priority !== priorityFilter) return false;
       if (isFullSubmissionReader && unitFilter !== 'Semua') {
         if (unitFilter.startsWith('unit:')) {
           const groupUnit = unitFilter.slice(5);
-          const matchesTargetGroup = targetLeadershipToParentUnit(item.targetLeadership) === groupUnit;
-          const matchesHandledGroup =
-            item.handledByRole !== 'Belum Ditentukan' &&
-            item.handledByRole !== 'Administrator' &&
-            item.handledByRole === groupUnit;
-          if (!matchesTargetGroup && !matchesHandledGroup) return false;
+          if (groupUnit === 'Perlu Diarahkan') {
+            if (item.targetLeadership !== UNCERTAIN_TARGET_LEADERSHIP) return false;
+          } else {
+            const matchesTargetGroup =
+              item.targetLeadership !== UNCERTAIN_TARGET_LEADERSHIP &&
+              targetLeadershipToParentUnit(item.targetLeadership) === groupUnit;
+            const matchesHandledGroup =
+              item.handledByRole !== 'Belum Ditentukan' &&
+              item.handledByRole !== 'Administrator' &&
+              item.handledByRole === groupUnit;
+            if (!matchesTargetGroup && !matchesHandledGroup) return false;
+          }
         } else {
           const matchesTarget = normalizeTargetLeadership(item.targetLeadership) === unitFilter;
           const matchesHandled =
@@ -423,7 +434,7 @@ export function LeadershipInboxView({
       }
       if (qLower) {
         const normalizedTarget = normalizeTargetLeadership(item.targetLeadership);
-        const hay = `${item.ticketCode} ${item.title} ${item.description} ${item.senderDisplayName} ${item.senderUnit} ${item.category} ${normalizedTarget} ${item.handledByRole}`.toLowerCase();
+        const hay = `${item.ticketCode} ${item.title ?? ''} ${item.description} ${item.senderDisplayName} ${item.senderUnit} ${item.category} ${normalizedTarget} ${item.handledByRole}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
@@ -493,15 +504,15 @@ export function LeadershipInboxView({
                 : `${profile?.jabatan || 'Pimpinan Unit'} (${activeUnitLabel}) · Tujuan: ${activeTargetLabel}`}
             </span>
           </div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
             {isFullSubmissionReader
               ? 'Dashboard Aspirasi · Kepala Kanwil & Admin'
               : `Dashboard Aspirasi · ${activeUnitLabel}`}
           </h1>
           <p className="text-sm text-slate-600">
             {isFullSubmissionReader
-              ? 'Kepala Kanwil dan Admin dapat memantau seluruh keluhan, saran, dan masukan pegawai sesuai pilihan Ditujukan Kepada, melakukan disposisi unit, serta mengirim dan mengubah tanggapan resmi.'
-              : `Menampilkan keluhan, saran, dan masukan dari pelaksana/pegawai yang ditujukan kepada ${activeTargetLabel} (atau didisposisikan ke ${activeUnitLabel}).`}
+              ? 'Kepala Kanwil dan Admin dapat memantau seluruh keluhan maupun saran & masukan pegawai sesuai pilihan Ditujukan Kepada, melakukan disposisi unit, serta mengirim dan mengubah tanggapan resmi.'
+              : `Menampilkan keluhan maupun saran & masukan dari pelaksana/pegawai yang ditujukan kepada ${activeTargetLabel} (atau didisposisikan ke ${activeUnitLabel}).`}
           </p>
         </div>
 
@@ -510,7 +521,7 @@ export function LeadershipInboxView({
             <button
               type="button"
               onClick={onOpenKepalaKanwilResponses}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MessageSquarePlus className="w-3.5 h-3.5" />
               Tanggapan Resmi Kepala Kanwil
@@ -528,7 +539,7 @@ export function LeadershipInboxView({
                 setUnitSourceFilter('semua');
                 setSearchQuery('');
               }}
-              className="px-3.5 py-2 text-xs font-medium text-[#0B2B5C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto min-h-[42px] px-3.5 py-2 text-xs font-medium text-[#0B2B5C] bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Reset Filter Dashboard
             </button>
@@ -631,9 +642,9 @@ export function LeadershipInboxView({
             <p className="text-amber-900 leading-relaxed">
               Akun Anda tercatat dengan jabatan <strong>{profile?.jabatan}</strong> pada unit{' '}
               <strong>{activeUnitLabel}</strong>. Untuk menjaga kerahasiaan aspirasi pegawai, daftar
-              keluhan, saran, dan masukan yang ditujukan kepada <strong>{activeTargetLabel}</strong>{' '}
-              akan masuk otomatis ke Dashboard Aspirasi ini setelah Admin atau Kepala Kanwil
-              mengaktifkan kewenangan akun Anda melalui menu{' '}
+              keluhan maupun saran &amp; masukan yang ditujukan kepada{' '}
+              <strong>{activeTargetLabel}</strong> akan masuk otomatis ke Dashboard Aspirasi ini
+              setelah Admin atau Kepala Kanwil mengaktifkan kewenangan akun Anda melalui menu{' '}
               <strong>Pengaturan User & Password</strong> atau tombol aktivasi di Dashboard Admin.
             </p>
             <button
@@ -709,7 +720,7 @@ export function LeadershipInboxView({
             <button
               type="button"
               onClick={() => setSlaOnlyFilter((prev) => !prev)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`w-full sm:w-auto min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 slaOnlyFilter
                   ? 'bg-[#0B2B5C] text-white border-[#0B2B5C]'
                   : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
@@ -727,10 +738,12 @@ export function LeadershipInboxView({
                 key={item.id}
                 type="button"
                 onClick={() => setSelectedId(item.id)}
-                className="inline-flex items-center gap-2 px-3 py-1.5 text-xs bg-white border border-slate-200 hover:border-[#0B2B5C] rounded-lg text-left transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] inline-flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-xs bg-white border border-slate-200 hover:border-[#0B2B5C] rounded-lg text-left transition-colors cursor-pointer"
               >
                 <span className="font-mono font-semibold text-[#0B2B5C]">{item.ticketCode}</span>
-                <span className="text-slate-700 truncate max-w-[180px]">{item.title}</span>
+                <span className="text-slate-700 truncate max-w-[200px] sm:max-w-[180px]">
+                  {getSubmissionExcerpt(item, 60)}
+                </span>
                 <span
                   className={`font-medium shrink-0 ${
                     sla.isOverdue
@@ -749,7 +762,7 @@ export function LeadershipInboxView({
               <button
                 type="button"
                 onClick={() => setSlaOnlyFilter(true)}
-                className="inline-flex items-center px-3 py-1.5 text-xs font-semibold text-[#0B2B5C] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] inline-flex items-center justify-center px-3 py-2 text-xs font-semibold text-[#0B2B5C] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg cursor-pointer"
               >
                 +{slaAlerts.pending.length - 4} lainnya · Lihat Antrean {RESPONSE_SLA_DAYS} Hari
               </button>
@@ -766,8 +779,8 @@ export function LeadershipInboxView({
             {analytics.total}
           </div>
           <div className="text-[11px] text-slate-400">
-            Keluhan: {analytics.byType.keluhan} · Saran: {analytics.byType.saran} · Masukan:{' '}
-            {analytics.byType.masukan}
+            Keluhan: {analytics.byType.keluhan} · Saran &amp; Masukan:{' '}
+            {analytics.byType.saran_masukan}
           </div>
         </div>
 
@@ -802,18 +815,13 @@ export function LeadershipInboxView({
         </div>
       </div>
 
-      {/* Interactive 3-Column Stream Preview: Keluhan, Saran & Masukan */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {/* Interactive 2-Column Stream Preview: Keluhan & Saran & Masukan */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {SUBMISSION_TYPES.map((t) => {
           const list = analytics.recentByType[t];
           const count = analytics.byType[t];
           const isSelectedType = typeFilter === t;
-          const accentBar =
-            t === 'keluhan'
-              ? 'bg-red-700'
-              : t === 'saran'
-                ? 'bg-[#0B2B5C]'
-                : 'bg-emerald-700';
+          const accentBar = t === 'keluhan' ? 'bg-red-700' : 'bg-[#0B2B5C]';
 
           return (
             <div
@@ -853,7 +861,7 @@ export function LeadershipInboxView({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-slate-900 line-clamp-1 group-hover:text-[#0B2B5C]">
-                            {entry.title}
+                            {getSubmissionExcerpt(entry, 95)}
                           </span>
                           <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#0B2B5C] shrink-0" />
                         </div>
@@ -891,12 +899,12 @@ export function LeadershipInboxView({
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-sm font-semibold text-slate-900">
-              Sebaran Keluhan, Saran & Masukan per Tujuan Unit
+              Sebaran Keluhan &amp; Saran/Masukan per Tujuan Unit
             </h2>
             <span className="text-[11px] text-slate-400">Klik unit untuk menyaring tabel</span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2.5">
             {TARGET_LEADERSHIP_GROUPS.map((group) => {
               const count = analytics.byTargetGroup[group.unitKey];
               const groupFilterKey = `unit:${group.unitKey}` as const;
@@ -909,7 +917,9 @@ export function LeadershipInboxView({
                   className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
                     isActive
                       ? 'border-[#0B2B5C] bg-slate-50'
-                      : 'border-slate-200 hover:bg-slate-50/70'
+                      : group.unitKey === 'Perlu Diarahkan' && count > 0
+                        ? 'border-amber-200 bg-amber-50/50 hover:bg-amber-50'
+                        : 'border-slate-200 hover:bg-slate-50/70'
                   }`}
                 >
                   <div className="text-xs font-medium text-slate-700 truncate">
@@ -927,9 +937,9 @@ export function LeadershipInboxView({
 
       {/* Filter Controls */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full">
               {(['semua', ...SUBMISSION_TYPES] as const).map((t) => {
                 const active = typeFilter === t;
                 return (
@@ -937,7 +947,7 @@ export function LeadershipInboxView({
                     key={t}
                     type="button"
                     onClick={() => setTypeFilter(t)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[36px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                       active
                         ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                         : 'text-slate-600 hover:text-slate-900'
@@ -951,60 +961,62 @@ export function LeadershipInboxView({
               })}
             </div>
 
-            <select
-              aria-label="Filter Status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'Semua' | SubmissionStatus)}
-              className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
-            >
-              <option value="Semua">Semua Status</option>
-              {SUBMISSION_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filter Urgensi"
-              value={priorityFilter}
-              onChange={(e) => setPriorityFilter(e.target.value as 'Semua' | PriorityLevel)}
-              className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
-            >
-              <option value="Semua">Semua Urgensi</option>
-              {PRIORITY_LEVELS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-
-            {isFullSubmissionReader && (
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
               <select
-                aria-label="Filter Unit Tujuan"
-                value={unitFilter}
-                onChange={(e) =>
-                  setUnitFilter(e.target.value as 'Semua' | TargetLeadership | `unit:${string}`)
-                }
-                className="px-3 py-2 text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
+                aria-label="Filter Status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'Semua' | SubmissionStatus)}
+                className="w-full sm:w-auto min-h-[42px] px-3 py-2 text-sm sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
               >
-                <option value="Semua">Semua Tujuan / Bidang / Seksi</option>
-                {TARGET_LEADERSHIP_GROUPS.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.unitKey !== 'Kepala Kanwil' && (
-                      <option value={`unit:${group.unitKey}`}>
-                        Seluruh {group.unitKey}
-                      </option>
-                    )}
-                    {group.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </optgroup>
+                <option value="Semua">Semua Status</option>
+                {SUBMISSION_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
                 ))}
               </select>
-            )}
+
+              <select
+                aria-label="Filter Urgensi"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value as 'Semua' | PriorityLevel)}
+                className="w-full sm:w-auto min-h-[42px] px-3 py-2 text-sm sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
+              >
+                <option value="Semua">Semua Urgensi</option>
+                {PRIORITY_LEVELS.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+
+              {isFullSubmissionReader && (
+                <select
+                  aria-label="Filter Unit Tujuan"
+                  value={unitFilter}
+                  onChange={(e) =>
+                    setUnitFilter(e.target.value as 'Semua' | TargetLeadership | `unit:${string}`)
+                  }
+                  className="col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[42px] px-3 py-2 text-sm sm:text-xs font-medium bg-white border border-slate-300 rounded-lg text-slate-800"
+                >
+                  <option value="Semua">Semua Tujuan / Bidang / Seksi</option>
+                  {TARGET_LEADERSHIP_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={group.label}>
+                      {group.unitKey !== 'Kepala Kanwil' && group.unitKey !== 'Perlu Diarahkan' && (
+                        <option value={`unit:${group.unitKey}`}>
+                          Seluruh {group.unitKey}
+                        </option>
+                      )}
+                      {group.options.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              )}
+            </div>
 
             {isKepalaKanwil && (
               <button
@@ -1012,7 +1024,7 @@ export function LeadershipInboxView({
                 onClick={() =>
                   setUnitFilter((prev) => (prev === 'Kepala Kanwil' ? 'Semua' : 'Kepala Kanwil'))
                 }
-                className={`px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                className={`w-full sm:w-auto min-h-[40px] px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
                   unitFilter === 'Kepala Kanwil'
                     ? 'bg-[#0B2B5C] text-white border-[#0B2B5C]'
                     : 'bg-white text-[#0B2B5C] border-slate-300 hover:bg-slate-50'
@@ -1025,7 +1037,7 @@ export function LeadershipInboxView({
             )}
 
             {isUnitReviewer && (
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg max-w-full">
                 {(
                   [
                     { id: 'semua', label: 'Semua Masuk' },
@@ -1039,7 +1051,7 @@ export function LeadershipInboxView({
                       key={tab.id}
                       type="button"
                       onClick={() => setUnitSourceFilter(tab.id)}
-                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`min-h-[36px] px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                         active
                           ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                           : 'text-slate-600 hover:text-slate-900'
@@ -1059,8 +1071,8 @@ export function LeadershipInboxView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari tiket, judul, isi, pelapor..."
-              className="w-full pl-9 pr-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              placeholder="Cari tiket, uraian, pelapor..."
+              className="w-full min-h-[44px] pl-9 pr-3.5 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             />
           </div>
         </div>
@@ -1086,12 +1098,12 @@ export function LeadershipInboxView({
           </div>
           <h2 className="font-display text-base font-semibold text-slate-900">
             {isFullSubmissionReader
-              ? 'Belum Ada Keluhan, Saran, atau Masukan'
+              ? 'Belum Ada Keluhan atau Saran & Masukan'
               : `Belum Ada Laporan untuk ${activeTargetLabel}`}
           </h2>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
             {isFullSubmissionReader
-              ? 'Saat pegawai mengirim keluhan, saran, atau masukan, seluruh data akan tampil langsung di dashboard ini.'
+              ? 'Saat pegawai mengirim keluhan atau saran & masukan, seluruh data akan tampil langsung di dashboard ini.'
               : `Saat pelaksana atau pegawai memilih Ditujukan Kepada ${activeTargetLabel}, aspirasinya akan langsung masuk ke dashboard ini.`}
           </p>
         </div>
@@ -1101,13 +1113,138 @@ export function LeadershipInboxView({
         </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Mobile Tap Card Queue (Handphone) */}
+          <div className="md:hidden divide-y divide-slate-200">
+            {filteredItems.map((item) => {
+              const sla = getSubmissionSlaInfo(item, nowMs);
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => setSelectedId(item.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedId(item.id);
+                    }
+                  }}
+                  className="p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono font-semibold text-[#0B2B5C] tabular-nums">
+                        {item.ticketCode}
+                      </span>
+                      <span className="font-mono text-slate-400 tabular-nums">
+                        {formatShortDate(item.createdAt)}
+                      </span>
+                    </div>
+                    <PriorityText priority={item.priority} />
+                  </div>
+
+                  <div>
+                    {item.title?.trim() ? (
+                      <>
+                        <div className="font-semibold text-sm text-slate-900 line-clamp-2 leading-snug">
+                          {item.title}
+                        </div>
+                        <p className="text-xs text-slate-500 line-clamp-2 mt-1 leading-relaxed">
+                          {item.description}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm font-medium text-slate-900 line-clamp-3 leading-relaxed">
+                        {item.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+                    <TypeText type={item.type} />
+                    <span aria-hidden="true">·</span>
+                    <span>{item.category}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 text-slate-700">
+                      {item.isAnonymous && <EyeOff className="w-3 h-3 text-slate-400 shrink-0" />}
+                      {item.senderDisplayName} ({item.senderUnit})
+                    </span>
+                  </div>
+
+                  <div className="text-xs text-slate-700">
+                    <span className="text-slate-500">Tujuan: </span>
+                    <span className="font-semibold text-slate-900">
+                      {normalizeTargetLeadership(item.targetLeadership)}
+                    </span>
+                    <span className="text-slate-500">
+                      {' '}
+                      ·{' '}
+                      {item.handledByRole === 'Belum Ditentukan'
+                        ? isUnitReviewer
+                          ? 'Terkirim langsung'
+                          : 'Menunggu telaah'
+                        : isUnitReviewer &&
+                            !targetLeadershipQueryValues(activeUnitLabel).includes(
+                              item.targetLeadership
+                            )
+                          ? `Disposisi ke ${item.handledByRole}`
+                          : `Penangan: ${item.handledByRole}`}
+                    </span>
+                  </div>
+
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-1">
+                      <StatusLabel status={item.status} />
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                        <span
+                          className={`font-medium ${
+                            item.hasOfficialResponse ? 'text-emerald-700' : 'text-amber-800'
+                          }`}
+                        >
+                          {item.hasOfficialResponse ? 'Sudah Ditanggapi Resmi' : 'Belum Ditanggapi'}
+                        </span>
+                        {sla.needsFollowUp && (
+                          <span
+                            className={`inline-flex items-center gap-1 font-medium ${
+                              sla.isOverdue
+                                ? 'text-red-700'
+                                : sla.isDueSoon
+                                  ? 'text-amber-800'
+                                  : 'text-slate-500'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>{sla.shortLabel}</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedId(item.id);
+                      }}
+                      className="min-h-[40px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#0B2B5C] bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer shrink-0"
+                    >
+                      Tanggapi Resmi
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table (PC) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3 px-4 whitespace-nowrap">Tiket & Tanggal</th>
-                  <th className="py-3 px-4">Keluhan / Saran / Masukan</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Tujuan & Disposisi</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Tiket &amp; Tanggal</th>
+                  <th className="py-3 px-4">Keluhan / Saran &amp; Masukan</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Tujuan &amp; Disposisi</th>
                   <th className="py-3 px-4 whitespace-nowrap">Urgensi</th>
                   <th className="py-3 px-4 whitespace-nowrap">Status</th>
                   <th className="py-3 px-4 text-right whitespace-nowrap">Aksi</th>
@@ -1129,10 +1266,18 @@ export function LeadershipInboxView({
                       </div>
                     </td>
                     <td className="py-3.5 px-4 align-top min-w-[280px]">
-                      <div className="font-medium text-slate-900 line-clamp-1">{item.title}</div>
-                      <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">
-                        {item.description}
-                      </p>
+                      {item.title?.trim() ? (
+                        <>
+                          <div className="font-medium text-slate-900 line-clamp-1">{item.title}</div>
+                          <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">
+                            {item.description}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="font-medium text-slate-900 line-clamp-2 leading-snug">
+                          {item.description}
+                        </p>
+                      )}
                       <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-x-2">
                         <TypeText type={item.type} />
                         <span aria-hidden="true">·</span>

@@ -22,6 +22,7 @@ import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   RESPONSE_SLA_DAYS,
   formatIndonesianDateTime,
+  getSubmissionExcerpt,
   getSubmissionSlaInfo,
   normalizeTargetLeadership,
   targetLeadershipQueryValues,
@@ -79,7 +80,7 @@ function WorkspaceShell() {
 
   useEffect(() => {
     if (!notifOpen) return;
-    const handleOutsideClick = (event: MouseEvent) => {
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
       if (
         notifContainerRef.current &&
         !notifContainerRef.current.contains(event.target as Node)
@@ -88,7 +89,11 @@ function WorkspaceShell() {
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+    };
   }, [notifOpen]);
 
   useEffect(() => {
@@ -527,8 +532,38 @@ function WorkspaceShell() {
     </div>
   );
 
+  const mobileBottomNavItems: Array<{
+    id: ActiveTab;
+    label: string;
+    icon: typeof BarChart3;
+  }> = isFullSubmissionReader
+    ? isAdmin
+      ? [
+          { id: 'inbox', label: 'Dashboard', icon: BarChart3 },
+          { id: 'kakanwil_responses', label: 'Tanggapan', icon: MessageSquare },
+          { id: 'governance', label: 'Kelola User', icon: Shield },
+          { id: 'profile', label: 'Profil', icon: UserCircle2 },
+        ]
+      : [
+          { id: 'inbox', label: 'Dashboard', icon: BarChart3 },
+          { id: 'kakanwil_responses', label: 'Tanggapan', icon: MessageSquare },
+          { id: 'profile', label: 'Profil', icon: UserCircle2 },
+        ]
+    : canAccessDashboardAspirasi
+      ? [
+          { id: 'inbox', label: 'Dashboard', icon: BarChart3 },
+          { id: 'submit', label: 'Sampaikan', icon: FilePlus2 },
+          { id: 'mine', label: 'Riwayat', icon: History },
+          { id: 'profile', label: 'Profil', icon: UserCircle2 },
+        ]
+      : [
+          { id: 'submit', label: 'Sampaikan', icon: FilePlus2 },
+          { id: 'mine', label: 'Riwayat', icon: History },
+          { id: 'profile', label: 'Profil', icon: UserCircle2 },
+        ];
+
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-slate-50 flex overflow-x-hidden">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarContent}
@@ -547,12 +582,12 @@ function WorkspaceShell() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-14 sm:h-16 bg-white border-b border-slate-200 px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-20">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 cursor-pointer"
+              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center text-slate-600 hover:text-slate-900 cursor-pointer"
               aria-label="Buka Menu"
             >
               <Menu className="w-5 h-5" />
@@ -570,12 +605,12 @@ function WorkspaceShell() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <div className="relative" ref={notifContainerRef}>
               <button
                 type="button"
                 onClick={() => setNotifOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 min-h-[40px] px-2.5 sm:px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
                   headerHasUrgentAlert
                     ? 'bg-red-50 text-red-800 border-red-200 hover:bg-red-100'
                     : headerHasPendingAlert
@@ -592,7 +627,7 @@ function WorkspaceShell() {
                 <Bell className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">Notifikasi</span>
                 <span
-                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded ${
+                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded tabular-nums ${
                     headerHasUrgentAlert
                       ? 'bg-red-700 text-white'
                       : headerHasPendingAlert
@@ -605,9 +640,9 @@ function WorkspaceShell() {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg z-40 overflow-hidden">
+                <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 bg-white border border-slate-200 rounded-xl shadow-lg z-40 overflow-hidden">
                   <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900">
                         {isAuthorizedReviewer
                           ? `Notifikasi Tindak Lanjut (Maks. ${RESPONSE_SLA_DAYS} Hari)`
@@ -628,7 +663,7 @@ function WorkspaceShell() {
                     <button
                       type="button"
                       onClick={() => setNotifOpen(false)}
-                      className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
                       aria-label="Tutup Notifikasi"
                     >
                       <X className="w-4 h-4" />
@@ -642,7 +677,7 @@ function WorkspaceShell() {
                         {RESPONSE_SLA_DAYS} hari.
                       </div>
                     ) : (
-                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                      <div className="max-h-[60vh] sm:max-h-80 overflow-y-auto divide-y divide-slate-100">
                         {pendingSlaNotifications.slice(0, 12).map(({ submission, sla }) => (
                           <button
                             key={submission.id}
@@ -658,8 +693,8 @@ function WorkspaceShell() {
                             }}
                             className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer space-y-1"
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[11px] text-slate-500">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span className="font-mono text-[11px] text-slate-500 truncate max-w-full">
                                 {submission.ticketCode} ·{' '}
                                 {normalizeTargetLeadership(submission.targetLeadership)}
                               </span>
@@ -677,7 +712,7 @@ function WorkspaceShell() {
                               </span>
                             </div>
                             <div className="text-xs font-semibold text-slate-900 line-clamp-1">
-                              {submission.title}
+                              {getSubmissionExcerpt(submission, 80)}
                             </div>
                             <div className="text-[11px] text-slate-500 line-clamp-1">
                               {sla.statusLabel}
@@ -695,7 +730,7 @@ function WorkspaceShell() {
                       lambat {RESPONSE_SLA_DAYS} hari.
                     </div>
                   ) : (
-                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                    <div className="max-h-[60vh] sm:max-h-80 overflow-y-auto divide-y divide-slate-100">
                       {myResponseNotifications.slice(0, 12).map(({ submission, sla }) => (
                         <button
                           key={submission.id}
@@ -707,8 +742,8 @@ function WorkspaceShell() {
                           }}
                           className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer space-y-1"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] text-slate-500">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-mono text-[11px] text-slate-500 truncate max-w-full">
                               {submission.ticketCode} ·{' '}
                               {normalizeTargetLeadership(submission.targetLeadership)}
                             </span>
@@ -733,7 +768,7 @@ function WorkspaceShell() {
                             )}
                           </div>
                           <div className="text-xs font-semibold text-slate-900 line-clamp-1">
-                            {submission.title}
+                            {getSubmissionExcerpt(submission, 80)}
                           </div>
                           <div className="text-[11px] text-slate-500 line-clamp-1">
                             {submission.hasOfficialResponse
@@ -760,7 +795,7 @@ function WorkspaceShell() {
               <button
                 type="button"
                 onClick={() => setActiveTab('submit')}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden sm:inline-flex items-center px-3.5 py-2 text-xs font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Sampaikan Aspirasi
               </button>
@@ -768,13 +803,13 @@ function WorkspaceShell() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 pt-4 pb-24 sm:p-8 lg:pb-8 max-w-7xl w-full mx-auto">
           {isAuthorizedReviewer &&
             pendingSlaNotifications.length > 0 &&
             activeTab !== 'inbox' &&
             activeTab !== 'kakanwil_responses' && (
               <div
-                className={`mb-6 rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                className={`mb-5 sm:mb-6 rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
                   overdueSlaCount > 0
                     ? 'bg-red-50/90 border-red-200 text-red-900'
                     : 'bg-amber-50/90 border-amber-200 text-amber-950'
@@ -802,7 +837,7 @@ function WorkspaceShell() {
                     setFocusedSubmissionId(pendingSlaNotifications[0].submission.id);
                     setActiveTab('inbox');
                   }}
-                  className="px-3 py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] hover:bg-[#092249] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-semibold text-white bg-[#0B2B5C] hover:bg-[#092249] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Buka & Tanggapi Sekarang
                 </button>
@@ -836,6 +871,36 @@ function WorkspaceShell() {
           {activeTab === 'profile' && <ProfileView />}
         </main>
       </div>
+
+      {/* Mobile Bottom Navigation Bar (Thumb-Zone Ergonomics) */}
+      <nav
+        aria-label="Navigasi Cepat Seluler"
+        className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+      >
+        <div
+          className={`grid h-14 ${
+            mobileBottomNavItems.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
+          }`}
+        >
+          {mobileBottomNavItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectTab(item.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                  isActive ? 'text-[#0B2B5C] font-semibold' : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-5 h-5 shrink-0" />
+                <span className="truncate max-w-[90%]">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

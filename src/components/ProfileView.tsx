@@ -3,9 +3,10 @@ import { Check, KeyRound, UserCheck } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
 import {
   FIELD_LIMITS,
-  JABATAN_OPTIONS,
+  JABATAN_GROUPS,
   KANWIL_UNITS,
   roleToUnit,
+  suggestedUnitForJabatan,
   type Jabatan,
   type KanwilUnit,
 } from '@/src/lib/schema';
@@ -142,19 +143,19 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
             {isOnboarding
-              ? 'Sebelum menyampaikan keluhan, saran, atau masukan, lengkapi nama dan unit kerja Anda di lingkungan Kanwil DJPb Provinsi Riau.'
+              ? 'Sebelum menyampaikan keluhan atau saran & masukan, lengkapi nama dan unit kerja Anda di lingkungan Kanwil DJPb Provinsi Riau.'
               : 'Informasi ini digunakan sebagai identitas pelapor kecuali Anda memilih mode anonim saat mengirim aspirasi.'}
           </p>
         </div>
 
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5 text-xs">
-          <div className="flex items-center justify-between gap-4">
+        <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
             <span className="text-slate-500">Username Login</span>
             <span className="font-mono text-slate-800 truncate">{username || user?.email}</span>
           </div>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
             <span className="text-slate-500">Kewenangan Sistem</span>
-            <span className="font-medium text-slate-800 text-right">{authoritySummary}</span>
+            <span className="font-medium text-slate-800 sm:text-right">{authoritySummary}</span>
           </div>
         </div>
 
@@ -171,7 +172,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Contoh: Budi Santoso"
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             />
           </div>
 
@@ -184,7 +185,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
                 id="profile-unit"
                 value={unit}
                 onChange={(e) => setUnit(e.target.value as KanwilUnit)}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               >
                 {KANWIL_UNITS.map((u) => (
                   <option key={u} value={u}>
@@ -201,13 +202,24 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
               <select
                 id="profile-jabatan"
                 value={jabatan}
-                onChange={(e) => setJabatan(e.target.value as Jabatan)}
-                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                onChange={(e) => {
+                  const nextJabatan = e.target.value as Jabatan;
+                  setJabatan(nextJabatan);
+                  const matchedUnit = suggestedUnitForJabatan(nextJabatan);
+                  if (matchedUnit) {
+                    setUnit(matchedUnit);
+                  }
+                }}
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               >
-                {JABATAN_OPTIONS.map((j) => (
-                  <option key={j} value={j}>
-                    {j}
-                  </option>
+                {JABATAN_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((j) => (
+                      <option key={j} value={j}>
+                        {j}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>
@@ -220,11 +232,12 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
             <input
               id="profile-nip"
               type="text"
+              inputMode="numeric"
               maxLength={FIELD_LIMITS.nipMax}
               value={nip}
               onChange={(e) => setNip(e.target.value)}
               placeholder="199001012015021001"
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             />
             <p className="text-xs text-slate-500 mt-1">
               Data NIP hanya terlihat oleh Anda dan pejabat penelaah berwenang.
@@ -244,23 +257,23 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-4 pt-2">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">
             {isOnboarding ? (
               <button
                 type="button"
                 onClick={signOut}
-                className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
               >
                 Logout
               </button>
             ) : (
-              <span />
+              <span className="hidden sm:inline" />
             )}
 
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {saving
                 ? 'Menyimpan...'
@@ -275,7 +288,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
       {!isOnboarding && (
         <form
           onSubmit={handleChangePassword}
-          className="w-full max-w-xl bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5"
+          className="w-full max-w-xl bg-white border border-slate-200 rounded-xl p-5 sm:p-8 space-y-5"
         >
           <div className="space-y-1 border-b border-slate-200 pb-4">
             <h2 className="font-display text-base font-bold text-slate-900 flex items-center gap-2">
@@ -297,7 +310,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              className="w-full min-h-[44px] px-3.5 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             />
           </div>
 
@@ -313,7 +326,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Masukkan kata sandi baru (bebas)"
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                className="w-full min-h-[44px] px-3.5 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               />
             </div>
 
@@ -331,7 +344,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
                 value={confirmNewPassword}
                 onChange={(e) => setConfirmNewPassword(e.target.value)}
                 placeholder="Ketik ulang kata sandi baru"
-                className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+                className="w-full min-h-[44px] px-3.5 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
               />
             </div>
           </div>
@@ -353,7 +366,7 @@ export function ProfileView({ isOnboarding = false }: { isOnboarding?: boolean }
             <button
               type="submit"
               disabled={savingPassword}
-              className="px-5 py-2 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors cursor-pointer"
             >
               {savingPassword ? 'Memperbarui...' : 'Simpan Kata Sandi Baru'}
             </button>

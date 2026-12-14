@@ -12,6 +12,7 @@ import {
   SUBMISSION_TYPES,
   SUBMISSION_TYPE_LABELS,
   TARGET_LEADERSHIP_GROUPS,
+  UNCERTAIN_TARGET_LEADERSHIP,
   formatIndonesianDateTime,
   generateSafeId,
   generateTicketCode,
@@ -34,7 +35,6 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
   const [targetLeadership, setTargetLeadership] = useState<TargetLeadership>('Kepala Kanwil');
   const [priority, setPriority] = useState<PriorityLevel>('Normal');
   const [isAnonymous, setIsAnonymous] = useState(false);
-  const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
@@ -49,15 +49,7 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
     if (!user || !profile) return;
 
     setError(null);
-    const trimmedTitle = title.trim();
     const trimmedDescription = description.trim();
-
-    if (trimmedTitle.length < FIELD_LIMITS.titleMin || trimmedTitle.length > FIELD_LIMITS.titleMax) {
-      setError(
-        `Judul ringkas harus diisi antara ${FIELD_LIMITS.titleMin} hingga ${FIELD_LIMITS.titleMax} karakter.`
-      );
-      return;
-    }
 
     if (
       trimmedDescription.length < FIELD_LIMITS.descriptionMin ||
@@ -88,7 +80,6 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
         category,
         targetLeadership,
         priority,
-        title: trimmedTitle,
         description: trimmedDescription,
         status: 'Menunggu Telaah',
         handledByRole: 'Belum Ditentukan',
@@ -102,7 +93,6 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
       setLastIsAnonymous(isAnonymous);
       setSubmittedDeadline(new Date(Date.now() + RESPONSE_SLA_MS));
       setCreatedTicket(ticketCode);
-      setTitle('');
       setDescription('');
       setIsAnonymous(false);
       setPriority('Normal');
@@ -115,54 +105,66 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
 
   if (createdTicket) {
     return (
-      <div className="max-w-2xl bg-white border border-slate-200 rounded-xl p-8 space-y-6">
-        <div className="flex items-start gap-4">
+      <div className="max-w-2xl bg-white border border-slate-200 rounded-xl p-5 sm:p-8 space-y-6">
+        <div className="flex items-start gap-3 sm:gap-4">
           <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-700 shrink-0">
             <CheckCircle2 className="w-6 h-6" />
           </div>
-          <div className="space-y-2">
-            <h2 className="font-display text-xl font-bold text-slate-900">
+          <div className="space-y-2 min-w-0">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900">
               Penyampaian Berhasil Dikirim
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Aspirasi Anda untuk{' '}
-              <strong className="font-semibold text-slate-900">{lastTarget}</strong> telah
-              terkirim dan masuk ke{' '}
-              <strong className="font-semibold text-slate-900">Dashboard Aspirasi</strong>{' '}
-              {lastTarget === 'Kepala Kanwil' ? (
+              {lastTarget === UNCERTAIN_TARGET_LEADERSHIP ? (
                 <>
-                  <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>. Bidang
-                  atau Bagian lain tidak dapat membaca laporan ini.
+                  Aspirasi Anda telah terkirim ke{' '}
+                  <strong className="font-semibold text-slate-900">
+                    Kepala Kanwil &amp; Admin
+                  </strong>{' '}
+                  untuk ditelaah dan diarahkan ke bidang/bagian yang berwenang.
                 </>
               ) : (
                 <>
-                  milik{' '}
-                  <strong className="font-semibold text-slate-900">
-                    {targetLeadershipToParentUnit(lastTarget)}
-                  </strong>{' '}
-                  (serta dapat dipantau oleh{' '}
-                  <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>). Bidang
-                  atau Bagian lain tidak dapat membaca laporan ini.
+                  Aspirasi Anda untuk{' '}
+                  <strong className="font-semibold text-slate-900">{lastTarget}</strong> telah
+                  terkirim dan masuk ke{' '}
+                  <strong className="font-semibold text-slate-900">Dashboard Aspirasi</strong>{' '}
+                  {lastTarget === 'Kepala Kanwil' ? (
+                    <>
+                      <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>.
+                      Bidang atau Bagian lain tidak dapat membaca laporan ini.
+                    </>
+                  ) : (
+                    <>
+                      milik{' '}
+                      <strong className="font-semibold text-slate-900">
+                        {targetLeadershipToParentUnit(lastTarget)}
+                      </strong>{' '}
+                      (serta dapat dipantau oleh{' '}
+                      <strong className="font-semibold text-slate-900">Kepala Kanwil</strong>).
+                      Bidang atau Bagian lain tidak dapat membaca laporan ini.
+                    </>
+                  )}
                 </>
               )}
             </p>
           </div>
         </div>
 
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
-          <div className="flex items-center justify-between gap-4">
+        <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
             <span className="text-xs font-medium text-slate-500">Nomor Tiket Pelacakan</span>
             <span className="font-mono text-base font-semibold text-[#0B2B5C] tabular-nums">
               {createdTicket}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-200 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 pt-2 border-t border-slate-200 text-xs">
             <span className="text-slate-500">Ditujukan Kepada (Pimpinan / Bidang)</span>
             <span className="font-semibold text-[#0B2B5C]">
               {lastTarget} · Terkirim
             </span>
           </div>
-          <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-200 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 pt-2 border-t border-slate-200 text-xs">
             <span className="text-slate-500">Mode Identitas Pelapor</span>
             <span className="font-medium text-slate-800">
               {lastIsAnonymous
@@ -180,18 +182,18 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 pt-2">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
           <button
             type="button"
             onClick={onSuccessNavigate}
-            className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Lihat Riwayat Saya
           </button>
           <button
             type="button"
             onClick={() => setCreatedTicket(null)}
-            className="px-5 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Kirim Aspirasi Lainnya
           </button>
@@ -203,23 +205,23 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
   return (
     <div className="max-w-3xl space-y-6">
       <div className="space-y-1">
-        <h1 className="font-display text-2xl font-bold text-slate-900">
-          Sampaikan Keluhan, Saran, atau Masukan
+        <h1 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
+          Sampaikan Keluhan atau Saran &amp; Masukan
         </h1>
         <p className="text-sm text-slate-600">
-          Keluhan yang masuk dapat dibaca oleh Kepala Kanwil dan Kepala Bidang / Bagian sesuai
+          Aspirasi yang masuk dapat dibaca oleh Kepala Kanwil dan Kepala Bidang / Bagian sesuai
           pilihan pegawai.
         </p>
       </div>
 
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6"
+        className="bg-white border border-slate-200 rounded-xl p-5 sm:p-8 space-y-6"
       >
         {/* Segmented Type Control */}
         <div className="space-y-2">
           <span className="block text-sm font-medium text-slate-800">Jenis Penyampaian</span>
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg">
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg sm:max-w-md">
             {SUBMISSION_TYPES.map((item) => {
               const active = type === item;
               return (
@@ -227,7 +229,7 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
                   key={item}
                   type="button"
                   onClick={() => setType(item)}
-                  className={`py-2 px-3 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[42px] py-2 px-3 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-white text-[#0B2B5C] shadow-sm font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
@@ -250,7 +252,7 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
               id="sub-category"
               value={category}
               onChange={(e) => setCategory(e.target.value as SubmissionCategory)}
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             >
               {SUBMISSION_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -268,7 +270,7 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
               id="sub-target"
               value={targetLeadership}
               onChange={(e) => setTargetLeadership(e.target.value as TargetLeadership)}
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
+              className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
             >
               {TARGET_LEADERSHIP_GROUPS.map((group) => (
                 <optgroup key={group.label} label={group.label}>
@@ -281,9 +283,11 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
               ))}
             </select>
             <p className="mt-1 text-[11px] text-slate-500">
-              {targetLeadership === 'Kepala Kanwil'
-                ? 'Masuk ke Dashboard Aspirasi Kepala Kanwil. Bidang / Bagian lain tidak dapat membaca laporan ini.'
-                : `Masuk ke Dashboard Aspirasi ${targetLeadershipToParentUnit(targetLeadership)} untuk ${targetLeadership} (serta dapat dipantau Kepala Kanwil). Bidang / Bagian lain tidak dapat membaca laporan ini.`}
+              {targetLeadership === UNCERTAIN_TARGET_LEADERSHIP
+                ? 'Akan ditelaah oleh Kepala Kanwil & Admin terlebih dahulu untuk diarahkan ke Bidang / Bagian yang berwenang.'
+                : targetLeadership === 'Kepala Kanwil'
+                  ? 'Masuk ke Dashboard Aspirasi Kepala Kanwil. Bidang / Bagian lain tidak dapat membaca laporan ini.'
+                  : `Masuk ke Dashboard Aspirasi ${targetLeadershipToParentUnit(targetLeadership)} untuk ${targetLeadership} (serta dapat dipantau Kepala Kanwil). Bidang / Bagian lain tidak dapat membaca laporan ini.`}
             </p>
           </div>
         </div>
@@ -291,7 +295,7 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
         {/* Priority */}
         <div className="space-y-2">
           <span className="block text-sm font-medium text-slate-800">Tingkat Urgensi</span>
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg max-w-md">
+          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-lg sm:max-w-md">
             {PRIORITY_LEVELS.map((lvl) => {
               const active = priority === lvl;
               return (
@@ -299,7 +303,7 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
                   key={lvl}
                   type="button"
                   onClick={() => setPriority(lvl)}
-                  className={`py-1.5 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[40px] py-1.5 px-2 sm:px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     active
                       ? 'bg-white text-slate-900 shadow-sm font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
@@ -310,28 +314,6 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
               );
             })}
           </div>
-        </div>
-
-        {/* Title */}
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label htmlFor="sub-title" className="text-sm font-medium text-slate-800">
-              Judul Ringkas
-            </label>
-            <span className="font-mono text-xs text-slate-400 tabular-nums">
-              {title.length}/{FIELD_LIMITS.titleMax}
-            </span>
-          </div>
-          <input
-            id="sub-title"
-            type="text"
-            required
-            maxLength={FIELD_LIMITS.titleMax}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Contoh: Usulan peningkatan kapasitas jaringan Wi-Fi ruang rapat lantai 2"
-            className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:border-[#0B2B5C] focus:outline-none"
-          />
         </div>
 
         {/* Description */}
@@ -347,12 +329,12 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
           <textarea
             id="sub-desc"
             required
-            rows={6}
+            rows={5}
             maxLength={FIELD_LIMITS.descriptionMax}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Jelaskan kronologi keluhan, konteks permasalahan, serta saran atau harapan perbaikan secara jelas dan konstruktif..."
-            className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 leading-relaxed focus:border-[#0B2B5C] focus:outline-none"
+            className="w-full px-3.5 py-2.5 text-base sm:text-sm bg-white border border-slate-300 rounded-lg text-slate-900 leading-relaxed focus:border-[#0B2B5C] focus:outline-none"
           />
         </div>
 
@@ -452,19 +434,29 @@ export function SubmissionForm({ onSuccessNavigate }: SubmissionFormProps) {
         </div>
 
         <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-slate-200">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Lock className="w-3.5 h-3.5 shrink-0" />
+          <div className="flex items-start sm:items-center gap-2 text-xs text-slate-500">
+            <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 sm:mt-0" />
             <span>
-              Akan terkirim langsung kepada{' '}
-              <strong className="font-medium text-slate-700">{targetLeadership}</strong> (dan dapat
-              dibaca Kepala Kanwil)
+              {targetLeadership === UNCERTAIN_TARGET_LEADERSHIP ? (
+                <>
+                  Akan diteruskan ke{' '}
+                  <strong className="font-medium text-slate-700">Kepala Kanwil &amp; Admin</strong>{' '}
+                  untuk diarahkan ke bidang yang berwenang
+                </>
+              ) : (
+                <>
+                  Akan terkirim langsung kepada{' '}
+                  <strong className="font-medium text-slate-700">{targetLeadership}</strong> (dan
+                  dapat dibaca Kepala Kanwil)
+                </>
+              )}
             </span>
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-[#0B2B5C] rounded-lg hover:bg-[#092249] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Send className="w-4 h-4" />
             {submitting ? 'Mengirim...' : 'Kirim Penyampaian'}

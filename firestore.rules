@@ -158,6 +158,34 @@ service cloud.firestore {
         data.revokedAt is timestamp;
     }
 
+    function isValidJabatan(val) {
+      return val in [
+        'Pelaksana',
+        'Jabatan Fungsional',
+        'Kasubbag Kepegawaian',
+        'Kasubbag TURT',
+        'Kasubbag Keuangan',
+        'Kasubbag Penilaian Kinerja',
+        'Kasi PPA IA',
+        'Kasi PPA IB',
+        'Kasi PPA IC',
+        'Kasi PPA IIA',
+        'Kasi PPA IIB',
+        'Kasi PPA IIC',
+        'Kasi Kepatuhan Internal',
+        'Kasi SPB',
+        'Kasi STA',
+        'Kasi ASPLK',
+        'Kasi PSAP',
+        'Kasi PSAPD',
+        'Kepala Seksi',
+        'Kepala Subbagian',
+        'Kepala Bidang',
+        'Kepala Bagian',
+        'Kepala Kanwil'
+      ];
+    }
+
     function isValidEmployeeProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'unit', 'nip', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['uid', 'displayName', 'email', 'unit', 'jabatan', 'nip', 'createdAt', 'updatedAt']) &&
@@ -165,7 +193,7 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
-        (!('jabatan' in data) || data.jabatan in ['Pelaksana', 'Jabatan Fungsional', 'Kepala Seksi', 'Kepala Subbagian', 'Kepala Bidang', 'Kepala Bagian', 'Kepala Kanwil']) &&
+        (!('jabatan' in data) || isValidJabatan(data.jabatan)) &&
         data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -191,7 +219,7 @@ service cloud.firestore {
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
         data.role in ['admin', 'kepala_kanwil', 'bidang_skki', 'bagian_umum', 'bidang_ppa_1', 'bidang_ppa_2', 'bidang_papk', 'pegawai'] &&
         data.unit in ['Kepala Kanwil', 'Bagian Umum', 'Bidang PPA I', 'Bidang PPA II', 'Bidang PAPK', 'Bidang SKKI', 'Jabatan Fungsional'] &&
-        (!('jabatan' in data) || data.jabatan in ['Pelaksana', 'Jabatan Fungsional', 'Kepala Seksi', 'Kepala Subbagian', 'Kepala Bidang', 'Kepala Bagian', 'Kepala Kanwil']) &&
+        (!('jabatan' in data) || isValidJabatan(data.jabatan)) &&
         data.nip is string && data.nip.size() <= 30 && data.nip.matches('^[0-9\\s\\-]*$') &&
         isValidId(data.createdBy) &&
         data.createdAt is timestamp;
@@ -200,7 +228,7 @@ service cloud.firestore {
     function isValidSubmission(data) {
       return data.keys().hasAll([
           'ticketCode', 'authorId', 'isAnonymous', 'senderDisplayName', 'senderUnit',
-          'type', 'category', 'targetLeadership', 'priority', 'title', 'description',
+          'type', 'category', 'targetLeadership', 'priority', 'description',
           'status', 'handledByRole', 'handledByName', 'hasOfficialResponse', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
@@ -214,7 +242,7 @@ service cloud.firestore {
         data.isAnonymous is bool &&
         data.senderDisplayName is string && data.senderDisplayName.size() >= 2 && data.senderDisplayName.size() <= 120 &&
         data.senderUnit is string && data.senderUnit.size() >= 2 && data.senderUnit.size() <= 80 &&
-        data.type in ['keluhan', 'saran', 'masukan'] &&
+        data.type in ['keluhan', 'saran_masukan', 'saran', 'masukan'] &&
         data.category in [
           'Sarana & Prasarana', 'Layanan Kepegawaian', 'Tata Kelola & Kepatuhan',
           'Sistem Kerja & TI', 'Kesejahteraan & Lingkungan Kerja', 'Lainnya'
@@ -242,6 +270,7 @@ service cloud.firestore {
           'Kasi Kepatuhan Internal',
           'Kasi SPB',
           'Kasi STA',
+          'Tidak yakin / Mohon diarahkan',
           'Bidang SKKI',
           'Bagian Umum',
           'Bidang PPA I',
@@ -249,7 +278,7 @@ service cloud.firestore {
           'Bidang PAPK'
         ] &&
         data.priority in ['Normal', 'Penting', 'Mendesak'] &&
-        data.title is string && data.title.size() >= 5 && data.title.size() <= 160 &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 160)) &&
         data.description is string && data.description.size() >= 15 && data.description.size() <= 4000 &&
         data.status in ['Menunggu Telaah', 'Dalam Proses', 'Ditindaklanjuti', 'Selesai'] &&
         data.handledByRole in [
@@ -423,6 +452,7 @@ service cloud.firestore {
       allow create: if isValidId(submissionId) &&
         isSignedIn() &&
         isValidSubmission(incoming()) &&
+        incoming().type in ['keluhan', 'saran_masukan'] &&
         incoming().targetLeadership in [
           'Kepala Kanwil',
           'Kepala Bagian Umum',
@@ -445,7 +475,8 @@ service cloud.firestore {
           'Kepala Bidang SKKI',
           'Kasi Kepatuhan Internal',
           'Kasi SPB',
-          'Kasi STA'
+          'Kasi STA',
+          'Tidak yakin / Mohon diarahkan'
         ] &&
         incoming().authorId == request.auth.uid &&
         incoming().status == 'Menunggu Telaah' &&

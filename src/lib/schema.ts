@@ -20,6 +20,22 @@ export type KanwilUnit = (typeof KANWIL_UNITS)[number];
 export const JABATAN_OPTIONS = [
   'Pelaksana',
   'Jabatan Fungsional',
+  'Kasubbag Kepegawaian',
+  'Kasubbag TURT',
+  'Kasubbag Keuangan',
+  'Kasubbag Penilaian Kinerja',
+  'Kasi PPA IA',
+  'Kasi PPA IB',
+  'Kasi PPA IC',
+  'Kasi PPA IIA',
+  'Kasi PPA IIB',
+  'Kasi PPA IIC',
+  'Kasi Kepatuhan Internal',
+  'Kasi SPB',
+  'Kasi STA',
+  'Kasi ASPLK',
+  'Kasi PSAP',
+  'Kasi PSAPD',
   'Kepala Seksi',
   'Kepala Subbagian',
   'Kepala Bidang',
@@ -28,6 +44,51 @@ export const JABATAN_OPTIONS = [
 ] as const;
 
 export type Jabatan = (typeof JABATAN_OPTIONS)[number];
+
+export const JABATAN_GROUPS: ReadonlyArray<{
+  label: string;
+  options: readonly Jabatan[];
+}> = [
+  {
+    label: 'Pelaksana & Fungsional',
+    options: ['Pelaksana', 'Jabatan Fungsional'],
+  },
+  {
+    label: 'Subbagian (Bagian Umum)',
+    options: [
+      'Kasubbag Kepegawaian',
+      'Kasubbag TURT',
+      'Kasubbag Keuangan',
+      'Kasubbag Penilaian Kinerja',
+    ],
+  },
+  {
+    label: 'Seksi (Bidang PPA I)',
+    options: ['Kasi PPA IA', 'Kasi PPA IB', 'Kasi PPA IC'],
+  },
+  {
+    label: 'Seksi (Bidang PPA II)',
+    options: ['Kasi PPA IIA', 'Kasi PPA IIB', 'Kasi PPA IIC'],
+  },
+  {
+    label: 'Seksi (Bidang PAPK)',
+    options: ['Kasi ASPLK', 'Kasi PSAP', 'Kasi PSAPD'],
+  },
+  {
+    label: 'Seksi (Bidang SKKI)',
+    options: ['Kasi Kepatuhan Internal', 'Kasi SPB', 'Kasi STA'],
+  },
+  {
+    label: 'Jabatan Struktural Lainnya',
+    options: [
+      'Kepala Seksi',
+      'Kepala Subbagian',
+      'Kepala Bidang',
+      'Kepala Bagian',
+      'Kepala Kanwil',
+    ],
+  },
+];
 
 export const REVIEWER_ROLES = [
   'admin',
@@ -86,24 +147,31 @@ export const AUTHORITY_ROLE_LABELS: Record<AuthorityRole, string> = {
 };
 
 export const AUTHORITY_ROLE_DESCRIPTIONS: Record<AuthorityRole, string> = {
-  admin: 'Membaca seluruh keluhan masuk serta mengelola akun & kewenangan user',
-  kepala_kanwil: 'Membaca seluruh keluhan/saran/masukan, disposisi, tanggapan resmi & kelola user',
-  bidang_skki: 'Hanya membaca keluhan/masukan yang ditujukan atau didisposisikan ke Bidang SKKI',
-  bagian_umum: 'Hanya membaca keluhan/masukan yang ditujukan atau didisposisikan ke Bagian Umum',
-  bidang_ppa_1: 'Hanya membaca keluhan/masukan yang ditujukan atau didisposisikan ke Bidang PPA I',
-  bidang_ppa_2: 'Hanya membaca keluhan/masukan yang ditujukan atau didisposisikan ke Bidang PPA II',
-  bidang_papk: 'Hanya membaca keluhan/masukan yang ditujukan atau didisposisikan ke Bidang PAPK',
-  pegawai: 'Menyampaikan keluhan/saran/masukan ke pimpinan atau Bidang pilihan & pantau laporan sendiri',
+  admin: 'Membaca seluruh keluhan maupun saran & masukan serta mengelola akun & kewenangan user',
+  kepala_kanwil: 'Membaca seluruh keluhan maupun saran & masukan, disposisi, tanggapan resmi & kelola user',
+  bidang_skki: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang SKKI',
+  bagian_umum: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bagian Umum',
+  bidang_ppa_1: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PPA I',
+  bidang_ppa_2: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PPA II',
+  bidang_papk: 'Hanya membaca keluhan maupun saran & masukan yang ditujukan atau didisposisikan ke Bidang PAPK',
+  pegawai: 'Menyampaikan keluhan atau saran & masukan ke pimpinan/Bidang pilihan & pantau laporan sendiri',
 };
 
-export const SUBMISSION_TYPES = ['keluhan', 'saran', 'masukan'] as const;
+export const SUBMISSION_TYPES = ['keluhan', 'saran_masukan'] as const;
 export type SubmissionType = (typeof SUBMISSION_TYPES)[number];
+export type LegacySubmissionType = 'saran' | 'masukan';
+export type StoredSubmissionType = SubmissionType | LegacySubmissionType;
 
-export const SUBMISSION_TYPE_LABELS: Record<SubmissionType, string> = {
+export const SUBMISSION_TYPE_LABELS: Record<StoredSubmissionType, string> = {
   keluhan: 'Keluhan',
-  saran: 'Saran',
-  masukan: 'Masukan',
+  saran_masukan: 'Saran & Masukan',
+  saran: 'Saran & Masukan',
+  masukan: 'Saran & Masukan',
 };
+
+export function normalizeSubmissionType(raw: string): SubmissionType {
+  return raw === 'keluhan' ? 'keluhan' : 'saran_masukan';
+}
 
 export const SUBMISSION_CATEGORIES = [
   'Sarana & Prasarana',
@@ -114,6 +182,8 @@ export const SUBMISSION_CATEGORIES = [
   'Lainnya',
 ] as const;
 export type SubmissionCategory = (typeof SUBMISSION_CATEGORIES)[number];
+
+export const UNCERTAIN_TARGET_LEADERSHIP = 'Tidak yakin / Mohon diarahkan' as const;
 
 export const TARGET_LEADERSHIP_OPTIONS = [
   'Kepala Kanwil',
@@ -138,12 +208,22 @@ export const TARGET_LEADERSHIP_OPTIONS = [
   'Kasi Kepatuhan Internal',
   'Kasi SPB',
   'Kasi STA',
+  UNCERTAIN_TARGET_LEADERSHIP,
 ] as const;
 export type TargetLeadership = (typeof TARGET_LEADERSHIP_OPTIONS)[number];
 
+export type TargetUnitBucket =
+  | 'Kepala Kanwil'
+  | 'Bagian Umum'
+  | 'Bidang PPA I'
+  | 'Bidang PPA II'
+  | 'Bidang PAPK'
+  | 'Bidang SKKI'
+  | 'Perlu Diarahkan';
+
 export const TARGET_LEADERSHIP_GROUPS: ReadonlyArray<{
   label: string;
-  unitKey: 'Kepala Kanwil' | 'Bagian Umum' | 'Bidang PPA I' | 'Bidang PPA II' | 'Bidang PAPK' | 'Bidang SKKI';
+  unitKey: TargetUnitBucket;
   options: readonly TargetLeadership[];
 }> = [
   {
@@ -201,6 +281,11 @@ export const TARGET_LEADERSHIP_GROUPS: ReadonlyArray<{
       'Kasi SPB',
       'Kasi STA',
     ],
+  },
+  {
+    label: 'Belum Yakin Unit Tujuan',
+    unitKey: 'Perlu Diarahkan',
+    options: [UNCERTAIN_TARGET_LEADERSHIP],
   },
 ];
 
@@ -310,11 +395,11 @@ export interface Submission {
   isAnonymous: boolean;
   senderDisplayName: string;
   senderUnit: string;
-  type: SubmissionType;
+  type: StoredSubmissionType;
   category: SubmissionCategory;
   targetLeadership: StoredTargetLeadership;
   priority: PriorityLevel;
-  title: string;
+  title?: string;
   description: string;
   status: SubmissionStatus;
   handledByRole: HandledByRole;
@@ -322,6 +407,18 @@ export interface Submission {
   hasOfficialResponse: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+}
+
+export function getSubmissionExcerpt(
+  submission: Pick<Submission, 'title' | 'description'>,
+  maxLength = 110
+): string {
+  const legacyTitle = submission.title?.trim();
+  if (legacyTitle) return legacyTitle;
+  const normalizedDesc = (submission.description || '').replace(/\s+/g, ' ').trim();
+  if (!normalizedDesc) return 'Tanpa uraian';
+  if (normalizedDesc.length <= maxLength) return normalizedDesc;
+  return `${normalizedDesc.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
 export interface SubmissionResponse {
@@ -536,6 +633,7 @@ export function normalizeTargetLeadership(raw: string): TargetLeadership {
     case 'Kasi Kepatuhan Internal':
     case 'Kasi SPB':
     case 'Kasi STA':
+    case UNCERTAIN_TARGET_LEADERSHIP:
       return raw;
     default:
       return 'Kepala Kanwil';
@@ -573,6 +671,7 @@ export function targetLeadershipToParentUnit(
     case 'Kasi STA':
       return 'Bidang SKKI';
     case 'Kepala Kanwil':
+    case UNCERTAIN_TARGET_LEADERSHIP:
     default:
       return 'Kepala Kanwil';
   }
@@ -680,6 +779,39 @@ export function suggestedRoleForJabatanAndUnit(
     }
   }
   return null;
+}
+
+export function suggestedUnitForJabatan(jabatan: Jabatan): KanwilUnit | null {
+  switch (jabatan) {
+    case 'Kepala Kanwil':
+      return 'Kepala Kanwil';
+    case 'Kepala Bagian':
+    case 'Kasubbag Kepegawaian':
+    case 'Kasubbag TURT':
+    case 'Kasubbag Keuangan':
+    case 'Kasubbag Penilaian Kinerja':
+      return 'Bagian Umum';
+    case 'Kasi PPA IA':
+    case 'Kasi PPA IB':
+    case 'Kasi PPA IC':
+      return 'Bidang PPA I';
+    case 'Kasi PPA IIA':
+    case 'Kasi PPA IIB':
+    case 'Kasi PPA IIC':
+      return 'Bidang PPA II';
+    case 'Kasi ASPLK':
+    case 'Kasi PSAP':
+    case 'Kasi PSAPD':
+      return 'Bidang PAPK';
+    case 'Kasi Kepatuhan Internal':
+    case 'Kasi SPB':
+    case 'Kasi STA':
+      return 'Bidang SKKI';
+    case 'Jabatan Fungsional':
+      return 'Jabatan Fungsional';
+    default:
+      return null;
+  }
 }
 
 export const RESPONSE_SLA_DAYS = 2;

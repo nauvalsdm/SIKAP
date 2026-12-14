@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock, FileSearch, AlertCircle, Send } from 'lucide-react';
-import type { PriorityLevel, SubmissionStatus, SubmissionType } from '@/src/lib/schema';
+import type { PriorityLevel, StoredSubmissionType, SubmissionStatus } from '@/src/lib/schema';
 import { SUBMISSION_TYPE_LABELS } from '@/src/lib/schema';
 
 export function StatusLabel({ status }: { status: SubmissionStatus }) {
@@ -52,10 +52,10 @@ export function PriorityText({ priority }: { priority: PriorityLevel }) {
   return <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Normal</span>;
 }
 
-export function TypeText({ type }: { type: SubmissionType }) {
+export function TypeText({ type }: { type: StoredSubmissionType }) {
   return (
     <span className="text-xs font-semibold text-slate-800 whitespace-nowrap">
-      {SUBMISSION_TYPE_LABELS[type]}
+      {SUBMISSION_TYPE_LABELS[type] || 'Saran & Masukan'}
     </span>
   );
 }
